@@ -14,7 +14,8 @@ function step() {
   const get = { to: now.get, words: 'Get AnyOwl' }
   if (!now.running && now.here) return { title: 'AnyOwl is not running', why: 'Your AI answers through AnyOwl. Start it, and this page goes on by itself.', link: { to: start, words: 'Start AnyOwl' }, or: 'Not on this computer any more?', other: get }
   if (!now.running) return { title: 'Small talk needs AnyOwl', why: 'AnyOwl is a free program that lets apps use the AI you already have. Install it, and this page goes on by itself.', link: get, or: 'Already installed?', other: { to: start, words: 'Start AnyOwl' } }
-  if (!now.linked && now.check) return { title: 'Press Allow in AnyOwl', why: 'Its page is open in your browser and shows the same code.', check: now.check, or: now.open ? 'It did not open?' : 'You cannot find it?', other: now.open ? { to: now.open, words: 'Open AnyOwl' } : { press: connect, words: 'Ask again' } }
+  if (!now.linked && now.check && now.open) return { title: 'Press Allow in AnyOwl', why: 'Open its page and check that it shows the same code.', check: now.check, link: { to: now.open, words: 'Open AnyOwl' } }
+  if (!now.linked && now.check) return { title: 'Press Allow in AnyOwl', why: 'Its page is open in your browser and shows the same code.', check: now.check, or: 'You cannot find it?', other: { press: connect, words: 'Ask again' } }
   if (!now.linked && now.refused) return { title: 'You said no in AnyOwl', why: 'Small talk cannot use your AI. If you change your mind, connect again.', go: 'Connect' }
   if (!now.linked) return { title: 'Chat with the AI you already have', why: now.problem || 'Small talk has no AI of its own. It asks yours, through AnyOwl on this computer.', go: 'Connect' }
   return null

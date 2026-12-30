@@ -26,7 +26,7 @@ import (
 // Change these for your own program.
 const (
 	app    = "Small talk"
-	about  = "A small chat, to show how a program uses AnyOwl"
+	about  = "A small chat, to show how an app uses AnyOwl"
 	system = "You are a friendly partner in a small chat. Answer briefly, in the language you are spoken to. Write plain text without Markdown."
 )
 

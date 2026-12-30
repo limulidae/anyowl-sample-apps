@@ -17,7 +17,7 @@ There is nothing to install. Open the file to start the app. Small talk stops wh
 
 ### Windows
 
-Windows does not know these samples, so it may show "Windows protected your PC". Press **More info**, then **Run anyway**.
+Windows does not know these samples, so it shows "Windows protected your PC". Press **More info**, then **Run anyway**. Some newer PCs have Smart App Control. It blocks samples like these and offers no such button.
 
 ### Mac
 

@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false # Macs are few: a run that waits for one goes on to its end.
 
 env:
   ANYOWL: ${{ github.workspace }}/AnyOwl
