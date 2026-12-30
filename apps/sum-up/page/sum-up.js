@@ -75,15 +75,15 @@ $('copy').onclick = async () => {
 // A file can be dropped anywhere on the page. A browser would open it otherwise.
 let inside = 0
 const mark = on => document.body.classList.toggle('over', on && shown && now.ready)
-ondragenter = e => { e.preventDefault(); inside++; mark(true) }
-ondragleave = () => { if (--inside <= 0) { inside = 0; mark(false) } }
-ondragover = e => e.preventDefault()
-ondrop = e => { e.preventDefault(); inside = 0; mark(false); take(e.dataTransfer.files[0]) }
-onpaste = e => {
+addEventListener('dragenter', e => { e.preventDefault(); inside++; mark(true) })
+addEventListener('dragleave', () => { if (--inside <= 0) { inside = 0; mark(false) } })
+addEventListener('dragover', e => e.preventDefault())
+addEventListener('drop', e => { e.preventDefault(); inside = 0; mark(false); take(e.dataTransfer.files[0]) })
+addEventListener('paste', e => {
   if (!shown || !now.ready) return
   const file = e.clipboardData.files[0]
   file ? take(file) : sum(e.clipboardData.getData('text'))
-}
+})
 
 start({
   title: 'The short version of any text',
