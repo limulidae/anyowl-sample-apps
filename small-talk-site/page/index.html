@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Small talk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 6h24v16H15l-7 6v-6H4z' fill='%23a4265c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="chat.css">
+<script src="chat.js" defer></script>
+</head>
+<body>
+<header>
+  <b id="name">Small talk</b>
+  <span id="who" hidden><span class="chain" aria-hidden="true"><i></i></span><span>AnyOwl</span><span class="chain" aria-hidden="true"><i></i></span><span id="ai"></span><small id="how" role="status"></small></span>
+</header>
+<main id="talk" aria-live="polite"></main>
+<section id="link" hidden>
+  <h1 data-t="title"></h1>
+  <p data-t="why"></p>
+  <div class="tag"><small data-t="code"></small><b id="check"></b></div>
+  <p class="same" data-t="same"></p>
+  <a id="open" class="main" target="_blank" rel="noopener" data-t="open"></a>
+  <div id="new"><p data-t="new"></p><a id="get" data-t="get"></a></div>
+  <details><summary data-t="nothing"></summary><p data-t="command"></p><pre id="command"></pre></details>
+</section>
+<form id="ask" hidden>
+  <textarea id="text" rows="1" maxlength="20000"></textarea>
+  <button class="main" id="send"></button>
+</form>
+</body>
+</html>

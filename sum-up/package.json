@@ -1,0 +1,6 @@
+{
+  "name": "sum-up",
+  "private": true,
+  "type": "module",
+  "dependencies": { "anyowl": "file:../../AnyOwl/clients/js" }
+}

@@ -1,0 +1,346 @@
+// Small talk is a small chat for the person at this computer. The answers come from the AI that they already have, through AnyOwl.
+//
+// It shows its page in the browser, and ends by itself when that page is closed. What a program needs to use AnyOwl is all in owl.go.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed page
+var files embed.FS
+
+const getAnyOwl = "https://github.com/limulidae/AnyOwl/blob/main/INSTALL.md"
+
+// What the page shows. It gets a new one each time something changes.
+type state struct {
+	Here    bool   `json:"here"`    // AnyOwl has run on this computer before.
+	Running bool   `json:"running"` // It runs now.
+	Linked  bool   `json:"linked"`  // The person has allowed Small talk to ask.
+	Check   string `json:"check"`   // They are being asked: AnyOwl shows the same four characters.
+	Open    string `json:"open"`    // The AnyOwl page, if it could not be opened for them.
+	Refused bool   `json:"refused"` // They said no.
+	Problem string `json:"problem"`
+	Ready   bool   `json:"ready"` // An AI can answer.
+	Paused  bool   `json:"paused"`
+	AI      string `json:"ai"`
+	Get     string `json:"get"` // Where to get AnyOwl for this computer.
+}
+
+type server struct {
+	owl  *Owl
+	key  string
+	stop context.CancelFunc
+
+	mu      sync.Mutex
+	now     state
+	changed chan struct{}   // Closed when now changes.
+	tickets map[string]bool // Each lets one browser in, once.
+	pages   int             // How many pages are open.
+	since   time.Time       // Since when there are none.
+	asking  context.CancelFunc
+}
+
+func main() {
+	log.SetFlags(0)
+	folder, err := os.UserConfigDir()
+	if err != nil {
+		log.Fatal(err)
+	}
+	folder = filepath.Join(folder, app)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		log.Fatal(err)
+	}
+	running := filepath.Join(folder, "running.json")
+	if address := other(running); address != "" { // It was started twice: the one that runs gets another page.
+		show(address)
+		return
+	}
+	if detach() {
+		return
+	}
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	s := &server{owl: &Owl{File: filepath.Join(folder, "anyowl.token")}, key: rand.Text(), stop: stop,
+		changed: make(chan struct{}), tickets: map[string]bool{}, since: time.Now().Add(time.Minute)} // The browser may need a while to start.
+	at := "http://" + l.Addr().String()
+	data, _ := json.Marshal(first{at, s.key})
+	if err := os.WriteFile(running, data, 0o600); err != nil {
+		log.Fatal(err)
+	}
+	defer os.Remove(running)
+	web := &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
+	go web.Serve(l)
+	go s.watch(ctx)
+	go onSignal(stop)
+	fmt.Println("Small talk is open in your browser. It stops when you close its page.")
+	show(at + "/?ticket=" + s.ticket())
+	<-ctx.Done()
+	web.Close()
+}
+
+// first is what a second start needs to know about the first.
+type first struct{ At, Key string }
+
+func other(file string) string {
+	var r first
+	data, err := os.ReadFile(file)
+	if err != nil || json.Unmarshal(data, &r) != nil {
+		return ""
+	}
+	q, err := http.NewRequest("POST", r.At+"/ticket", nil)
+	if err != nil {
+		return ""
+	}
+	q.Header.Set("Authorization", r.Key)
+	a, err := (&http.Client{Transport: direct, Timeout: 2 * time.Second}).Do(q)
+	if err != nil {
+		return ""
+	}
+	defer a.Body.Close()
+	ticket, _ := io.ReadAll(io.LimitReader(a.Body, 100))
+	if a.StatusCode != http.StatusOK {
+		return ""
+	}
+	return r.At + "/?ticket=" + string(ticket)
+}
+
+func show(address string) {
+	if err := browse(address); err != nil {
+		fmt.Println("Open this address in your browser:", address)
+	}
+}
+
+// ---- For the page ----
+
+func (s *server) handler() http.Handler {
+	page, _ := fs.Sub(files, "page")
+	m := http.NewServeMux()
+	m.Handle("GET /", http.FileServerFS(page))
+	m.HandleFunc("GET /state", s.tell)
+	m.HandleFunc("POST /connect", s.connect)
+	m.HandleFunc("POST /ask", s.ask)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Cache-Control", "no-store")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		// Others may use this computer too, and any website can point its own name at this address.
+		if host, _, _ := net.SplitHostPort(r.Host); host != "127.0.0.1" {
+			http.Error(w, "This address is only for this computer.", http.StatusForbidden)
+			return
+		}
+		if r.Method == "POST" && r.URL.Path == "/ticket" && s.same(r.Header.Get("Authorization")) {
+			fmt.Fprint(w, s.ticket())
+			return
+		}
+		if s.use(r.URL.Query().Get("ticket")) {
+			http.SetCookie(w, &http.Cookie{Name: "small-talk", Value: s.key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			h.Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprint(w, `<!doctype html><meta http-equiv="refresh" content="0;url=/"><title>Small talk</title>`)
+			return
+		}
+		if c, err := r.Cookie("small-talk"); err != nil || !s.same(c.Value) {
+			http.Error(w, "Start Small talk again to open its page.", http.StatusForbidden)
+			return
+		}
+		if from := r.Header.Get("Sec-Fetch-Site"); r.Method != "GET" && from != "" && from != "same-origin" {
+			http.Error(w, "Requests from other sites are not allowed.", http.StatusForbidden)
+			return
+		}
+		m.ServeHTTP(w, r)
+	})
+}
+
+func (s *server) same(key string) bool {
+	return subtle.ConstantTimeCompare([]byte(key), []byte(s.key)) == 1
+}
+
+func (s *server) ticket() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := rand.Text()
+	s.tickets[t] = true
+	return t
+}
+
+func (s *server) use(ticket string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ok := s.tickets[ticket]
+	delete(s.tickets, ticket)
+	return ok
+}
+
+// tell sends the state to the page whenever it changes. This connection also says that the page is still open.
+func (s *server) tell(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	s.pages++
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.pages--
+		s.since = time.Now()
+		s.mu.Unlock()
+	}()
+	w.Header().Set("Content-Type", "text/event-stream")
+	for {
+		s.mu.Lock()
+		now, changed := s.now, s.changed
+		s.mu.Unlock()
+		data, _ := json.Marshal(now)
+		if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
+			return
+		}
+		_ = http.NewResponseController(w).Flush()
+		select {
+		case <-changed:
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func (s *server) change(f func(*state)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	was := s.now
+	if f(&s.now); s.now != was {
+		close(s.changed)
+		s.changed = make(chan struct{})
+	}
+}
+
+// watch looks once a second at how AnyOwl is, and ends Small talk when no page has been open for a while.
+func (s *server) watch(ctx context.Context) {
+	for ctx.Err() == nil {
+		s.mu.Lock()
+		over := s.pages == 0 && time.Since(s.since) > 8*time.Second // A page that is loaded again is gone for a moment.
+		s.mu.Unlock()
+		if over {
+			s.stop()
+			return
+		}
+		s.look(ctx)
+		time.Sleep(time.Second)
+	}
+}
+
+func (s *server) look(ctx context.Context) {
+	next := state{Here: Here(), Get: getAnyOwl + map[string]string{"windows": "#windows", "darwin": "#mac", "linux": "#linux"}[runtime.GOOS]}
+	if _, err := s.owl.Address(); err == nil {
+		next.Running, next.Linked = true, s.owl.Linked()
+	}
+	if next.Linked {
+		status, err := s.owl.Status(ctx)
+		switch {
+		case errors.Is(err, errUnknown): // The person disconnected Small talk in AnyOwl.
+			s.owl.Forget()
+			next.Linked = false
+		case errors.Is(err, errOff):
+			next.Running = false
+		}
+		next.Ready, next.Paused = status.Ready, status.Paused
+		for _, ai := range status.AI {
+			if ai.Ready {
+				next.AI = ai.Name
+				break
+			}
+		}
+	}
+	s.change(func(now *state) {
+		if next.Running && !next.Linked {
+			next.Check, next.Open, next.Refused, next.Problem = now.Check, now.Open, now.Refused, now.Problem
+		}
+		*now = next
+	})
+}
+
+// connect asks the person in AnyOwl, and waits for their answer in the background.
+func (s *server) connect(w http.ResponseWriter, _ *http.Request) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	s.mu.Lock()
+	if s.asking != nil {
+		s.asking()
+	}
+	s.asking = cancel
+	s.mu.Unlock()
+	link, err := s.owl.Connect(ctx)
+	s.change(func(now *state) {
+		now.Refused, now.Problem, now.Check, now.Open = false, "", link.Check, ""
+		if err != nil {
+			now.Problem = err.Error()
+		} else if !link.Opened {
+			now.Open = link.Open
+		}
+	})
+	w.WriteHeader(http.StatusNoContent)
+	if err != nil {
+		cancel()
+		return
+	}
+	go func() {
+		defer cancel()
+		said := link
+		for said.Status == "waiting" && err == nil {
+			said, err = s.owl.Wait(ctx, link.ID)
+		}
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return // Asked again in the meantime.
+		}
+		s.change(func(now *state) {
+			now.Check, now.Open = "", ""
+			now.Refused = said.Status == "no"
+			if err != nil {
+				now.Problem = "The request to connect has ended. Press Connect again."
+			}
+		})
+		s.look(context.Background())
+	}()
+}
+
+// ask passes a question on, and the answer back as it comes. When the page stops reading, the question is stopped.
+func (s *server) ask(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Text, After string }
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in) != nil || strings.TrimSpace(in.Text) == "" {
+		http.Error(w, "A question is needed.", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	answer, err := s.owl.Ask(r.Context(), in.Text, in.After)
+	if err != nil {
+		_ = json.NewEncoder(w).Encode(map[string]string{"type": "error", "message": "AnyOwl is not running.", "fix": "Start it and ask again."})
+		return
+	}
+	defer answer.Close()
+	part := make([]byte, 32<<10)
+	for {
+		n, err := answer.Read(part)
+		if _, wrong := w.Write(part[:n]); wrong != nil || err != nil {
+			return
+		}
+		_ = http.NewResponseController(w).Flush()
+	}
+}

@@ -1,0 +1,7 @@
+{
+  "name": "small-talk-site",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "anyowl": "file:../../../AnyOwl/clients/js" }
+}
