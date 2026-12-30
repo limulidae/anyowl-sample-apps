@@ -56,11 +56,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15-intel, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-latest' }} # GitHub does not always have a Mac with an Apple chip.
     timeout-minutes: 15
-    steps:
+    steps: &steps
       - *code
       - &anyowl
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,6 +100,13 @@ jobs:
         run: sh test/desktop.sh
       - if: ${{ !cancelled() && env.PRINT }}
         run: node test/pictures.mjs "$RUNNER_OS-$RUNNER_ARCH"
+
+  # GitHub often has no Mac with an Apple chip for a long time, so the release does not wait for this one.
+  apple:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps: *steps
 
   # The samples that are there to be copied.
   copy:
