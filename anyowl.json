@@ -1,0 +1,24 @@
+{
+  "apps": [
+    {
+      "name": "Small talk",
+      "about": "A small chat with your own AI",
+      "files": {
+        "windows-x64": "Small-talk-Windows.exe",
+        "mac": "Small-talk-Mac.zip",
+        "linux-x64": "Small-talk-Linux-x86_64.tar.gz",
+        "linux-arm64": "Small-talk-Linux-aarch64.tar.gz"
+      }
+    },
+    {
+      "name": "Sum up",
+      "about": "Tells you in a few sentences what a text file says",
+      "files": {
+        "windows-x64": "Sum-up-Windows.exe",
+        "mac": "Sum-up-Mac.zip",
+        "linux-x64": "Sum-up-Linux-x86_64.tar.gz",
+        "linux-arm64": "Sum-up-Linux-aarch64.tar.gz"
+      }
+    }
+  ]
+}

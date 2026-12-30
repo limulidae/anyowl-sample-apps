@@ -13,7 +13,7 @@ You need [AnyOwl](https://github.com/limulidae/AnyOwl/blob/main/INSTALL.md) on y
 | **Small talk**<br>A small chat in your browser | [Download](https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Small-talk-Windows.exe) | [Download](https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Small-talk-Mac.zip) | [Run it](#linux) |
 | **Sum up**<br>Drop a text file on it and read the short version | [Download](https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Sum-up-Windows.exe) | [Download](https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Sum-up-Mac.zip) | [Run it](#linux) |
 
-There is nothing to install. Open the file to start the app. Small talk stops when you close its page. To remove an app, delete its file.
+There is nothing to install. Open the file, and the app shows its page in your browser. It stops when you close that page. To remove an app, delete its file.
 
 ### Windows
 
@@ -30,7 +30,7 @@ curl -L https://github.com/limulidae/anyowl-sample-apps/releases/latest/download
 ```
 
 ```sh
-curl -L https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Sum-up-Linux-$(uname -m).tar.gz | tar xz && ./sum-up notes.txt
+curl -L https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Sum-up-Linux-$(uname -m).tar.gz | tar xz && ./sum-up
 ```
 
 ## Copy one
@@ -39,8 +39,8 @@ curl -L https://github.com/limulidae/anyowl-sample-apps/releases/latest/download
 
 | | |
 | --- | --- |
-| [small-talk](small-talk) | The chat that you can download, in Go. Everything about AnyOwl is in [owl.go](small-talk/owl.go). |
-| [sum-up](sum-up) | The same small app in [JavaScript](sum-up/sum-up.mjs), [Python](sum-up/sum-up.py), [PHP](sum-up/sum-up.php), [Java](sum-up/SumUp.java), [C#](sum-up/csharp/Program.cs) and [Go](sum-up/go/main.go) |
+| [apps](apps) | The two apps that you can download, in Go. Everything about AnyOwl is in one file, [owl.go](apps/owl/owl.go). |
+| [sum-up](sum-up) | Sum up for the terminal, one file in each language: [JavaScript](sum-up/sum-up.mjs), [Python](sum-up/sum-up.py), [PHP](sum-up/sum-up.php), [Java](sum-up/SumUp.java), [C#](sum-up/csharp/Program.cs) and [Go](sum-up/sum-up.go) |
 
 **A website or a phone app** has its own server. AnyOwl on the person's computer connects to that server with a WebSocket.
 
@@ -52,5 +52,7 @@ curl -L https://github.com/limulidae/anyowl-sample-apps/releases/latest/download
 The first comment in each file says how to run it. The JavaScript samples use the package `anyowl`. Until it is on npm, clone [AnyOwl](https://github.com/limulidae/AnyOwl) next to this repository.
 
 Your own app: [a program](https://github.com/limulidae/AnyOwl/blob/main/docs/program.md), [a website](https://github.com/limulidae/AnyOwl/blob/main/docs/website.md), [the whole protocol](https://github.com/limulidae/AnyOwl/blob/main/spec/README.md).
+
+[anyowl.json](anyowl.json) lists the apps of this repository, [in the form that AnyOwl reads](https://github.com/limulidae/AnyOwl/blob/main/spec/apps.md).
 
 [Apache License 2.0](LICENSE)

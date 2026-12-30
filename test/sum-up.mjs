@@ -1,47 +1,66 @@
-// Sum up in each language, with a real AnyOwl whose AI only pretends: the first time it asks to connect, the second time it only answers.
-// node test/sum-up.mjs <the program> | all
-import { spawn } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { owl } from './lib.mjs'
+// Sum up as a person meets it, with a real AnyOwl whose AI only pretends: node test/sum-up.mjs <the program>
+import assert from 'node:assert/strict'
+import { meet, owl, until } from './lib.mjs'
 
-const every = {
-  JavaScript: ['node', 'sum-up.mjs'], Python: ['python3', 'sum-up.py'], PHP: ['php', 'sum-up.php'], Java: ['java', 'SumUp.java'],
-  'C#': ['dotnet', 'run', '--project', 'csharp', '--'],
-}
-const wanted = process.argv[2] === 'all' ? every : { [process.argv[2]]: [resolve(process.argv[2])] }
-const o = owl(), file = join(o.root, 'My notes 筆記.txt'), want = 'It is about three things: 一, two and three.'
-writeFileSync(file, `A long text, "with quotes",\n and 長 letters. <<say ${want}>>`)
-const run = ([c, ...a], where, typed) => {
-  const p = spawn(c, typed === undefined ? [...a, file] : a, { cwd: 'sum-up', env: { ...o.env, XDG_CONFIG_HOME: where, APPDATA: where, HOME: process.platform === 'darwin' ? where : o.env.HOME } }), r = { out: '', err: '' }
-  p.stdout.setEncoding('utf8').on('data', s => { r.out += s })
-  p.stderr.setEncoding('utf8').on('data', s => { r.err += s })
-  p.stdin.end(typed ?? '')
-  r.end = new Promise(go => p.on('close', go))
-  return r
-}
-let failed = false
-const deadline = setTimeout(() => { console.log('NOT  it takes too long'); process.exit(1) }, 170_000)
-try {
+const o = owl()
+await meet(process.argv[2], o, async ({ page, title, shot, button, start }) => {
   o.start()
-  const person = await o.person()
-  for (const [name, command] of Object.entries(wanted)) {
-    const where = join(o.root, 'settings-' + Object.keys(wanted).indexOf(name)), first = run(command, where)
-    const asked = await Promise.race([person.asked(), first.end.then(() => null)])
-    await new Promise(r => setTimeout(r, 400))
-    const shown = asked && (first.out + first.err).includes(asked.check)
-    if (asked) await person.say(asked.id, true)
-    await first.end
-    const again = run(command, where), code = await again.end
-    let bad = !asked ? 'it never asked to be connected' : !shown ? 'it did not show the four letters' : !first.out.includes(want) ? 'the first answer is wrong' : again.out.trim() !== want || code ? 'the second time it says something else' : ''
-    if (!bad && process.argv[2] !== 'all') { // What a terminal writes when a file is dropped onto it.
-      const dropped = run(command, where, (process.platform === 'win32' ? `"${file}"` : file.replace(/ /g, '\\ ')) + '\n\n')
-      await dropped.end
-      if (!dropped.out.includes(want)) { bad = 'it does not take a file that is dropped onto it'; first.out += dropped.out + dropped.err }
-    }
-    if (bad) { failed = true; console.log(`NOT  ${name}: ${bad}\n--- first\n${first.out}${first.err}--- again\n${again.out}${again.err}`) } else console.log('ok   ' + name)
-  }
-} catch (e) { failed = true; console.log('NOT  ' + e.stack) }
-o.end()
-clearTimeout(deadline)
-process.exit(failed ? 1 : 0)
+  const app = await start()
+  await page.goto(app.at)
+  await title('The short version of any text')
+  await shot('sum-1-connect')
+  await button('Connect')
+  await title('Press Allow in AnyOwl')
+  const person = await o.person(), asked = await person.asked()
+  assert.equal(await page.locator('#check').textContent(), asked.check)
+  await person.say(asked.id, true)
+  await title('Drop a text file here')
+  await shot('sum-2-ready')
+
+  const words = page.locator('#words'), done = () => until('the end of the answer', () => page.locator('#copy').isVisible())
+  const drop = (name, bytes, type = 'drop') => page.evaluate(([name, bytes, type]) => {
+    const data = new DataTransfer()
+    data.items.add(new File([new Uint8Array(bytes)], name))
+    if (type === 'drop') document.dispatchEvent(new DragEvent('dragenter', { dataTransfer: data, bubbles: true, cancelable: true }))
+    document.querySelector('#drop').dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }))
+  }, [name, [...bytes], type])
+  await drop('x.txt', [], 'dragenter')
+  assert.ok(await page.evaluate(() => document.body.classList.contains('over')))
+  await shot('sum-3-over')
+
+  const short = 'The team moves to the new office on 3 March. Everyone packs their own desk by the Friday before, and the old keys go to Ana. The kitchen opens a week later.'
+  await drop('Moving to the new office.txt', Buffer.from(`A long letter. <<say ${short}>>`))
+  await done()
+  assert.equal(await words.textContent(), short)
+  assert.equal(await page.locator('#of').textContent(), 'Moving to the new office.txt')
+  assert.ok(!await page.evaluate(() => document.body.classList.contains('over')))
+  await shot('sum-4-short')
+  await button('Copy')
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), short)
+  console.log('ok   a file is dropped, and its short version copied')
+
+  await button('Another file')
+  await title('Drop a text file here')
+  await page.locator('#file').setInputFiles({ name: 'report.docx', mimeType: 'application/octet-stream', buffer: Buffer.from([0x50, 0x4b, 3, 4, 20, 0, 6, 0, 8, 0]) })
+  await page.getByText('report.docx is not a text file.', { exact: false }).waitFor()
+  await shot('sum-5-not-text')
+  // 這是筆記 in Big5, as older programs on Windows write it. What the AI was asked is in AnyOwl's list.
+  await page.locator('#file').setInputFiles({ name: '舊筆記.txt', mimeType: 'text/plain', buffer: Buffer.concat([Buffer.from([0xb3, 0x6f, 0xac, 0x4f, 0xb5, 0xa7, 0xb0, 0x4f]), Buffer.from(' <<say old letters>>')]) })
+  await done()
+  assert.ok(await person.wasAsked('這是筆記'), 'the letters of an older file were read wrongly')
+  console.log('ok   an older file in Chinese')
+
+  await button('Another file')
+  await page.evaluate(() => navigator.clipboard.writeText('Pasted. <<say from the clipboard>>'))
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Control+V')
+  await done()
+  assert.equal(await words.textContent(), 'from the clipboard')
+  await button('Another file')
+  await page.locator('#file').setInputFiles({ name: 'long.txt', mimeType: 'text/plain', buffer: Buffer.from('<<wait 30>>') })
+  await button('Stop')
+  await title('Drop a text file here')
+  console.log('ok   text is pasted, and an answer stopped')
+  await page.goto('about:blank')
+  await until('the end after the page was closed', () => app.ended, 15)
+  console.log('ok   it ends when its page is closed')
+})

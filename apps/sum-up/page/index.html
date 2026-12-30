@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sum up</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="shared/app.css">
+<link rel="stylesheet" href="sum-up.css">
+<script src="shared/app.js" defer></script>
+<script src="sum-up.js" defer></script>
+</head>
+<body>
+<header>
+  <img src="icon.svg" alt="" width="26" height="26">
+  <b>Sum up</b>
+  <span id="who" role="status" hidden><i></i><span id="ai"></span></span>
+</header>
+<main id="app" hidden>
+  <section id="drop">
+    <h1 id="ready">Drop a text file here</h1>
+    <p id="hint">You can also paste text.</p>
+    <button id="pick" class="main">Choose a file</button>
+    <p id="bad" class="bad" role="alert" hidden></p>
+    <input id="file" type="file" accept="text/*,.txt,.md,.csv,.log,.json,.srt" hidden>
+  </section>
+  <article id="short" hidden>
+    <h1 id="of"></h1>
+    <p id="words" aria-live="polite"></p>
+    <small id="by"></small>
+    <div id="next"><button id="copy" class="main">Copy</button><button id="another" class="plain">Another file</button></div>
+  </article>
+</main>
+</body>
+</html>

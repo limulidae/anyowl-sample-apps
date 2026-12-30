@@ -1,7 +1,8 @@
-package main
-
-// This file is all that a program needs to use AnyOwl. AnyOwl runs on the person's computer and answers at 127.0.0.1. The first time, it
-// asks the person if this program may use their AI. The whole protocol: https://github.com/limulidae/AnyOwl/tree/main/spec
+// Package owl is all that an app on a person's computer needs to use AnyOwl. You can copy this one file. AnyOwl runs on the same computer
+// and answers at 127.0.0.1. The first time, it asks the person if this app may use their AI.
+//
+// The whole protocol: https://github.com/limulidae/AnyOwl/tree/main/spec
+package owl
 
 import (
 	"bytes"
@@ -23,27 +24,21 @@ import (
 	"time"
 )
 
-// Change these for your own program.
-const (
-	app    = "Small talk"
-	about  = "A small chat, to show how an app uses AnyOwl"
-	system = "You are a friendly partner in a small chat. Answer briefly, in the language you are spoken to. Write plain text without Markdown."
-)
-
 var (
-	errOff     = errors.New("AnyOwl is not running")
-	errUnknown = errors.New("AnyOwl does not know this program")
+	ErrOff     = errors.New("AnyOwl is not running")
+	ErrUnknown = errors.New("AnyOwl does not know this app")
 )
 
-// Owl is the AnyOwl on this computer. File is where the token is kept.
+// Owl is the AnyOwl on this computer.
 type Owl struct {
-	File string
+	App, About string // What the person reads when AnyOwl asks them.
+	File       string // Where the token is kept.
 
 	mu     sync.Mutex
 	proved string // The address and secret that have been checked.
 }
 
-// Status is what AnyOwl says about this program and the AIs that may answer it.
+// Status is what AnyOwl says about this app and the AIs that may answer it.
 type Status struct {
 	Ready, Paused bool
 	AI            []struct {
@@ -78,7 +73,7 @@ func (o *Owl) Address() (string, error) {
 	}
 	data, err := os.ReadFile(filepath.Join(folder(), "daemon.json"))
 	if err != nil || json.Unmarshal(data, &here) != nil {
-		return "", errOff
+		return "", ErrOff
 	}
 	at := fmt.Sprintf("http://127.0.0.1:%d", here.Port)
 	o.mu.Lock()
@@ -90,7 +85,7 @@ func (o *Owl) Address() (string, error) {
 	asked := rand.Text()
 	r, err := (&http.Client{Transport: direct, Timeout: 3 * time.Second}).Get(at + "/v1?prove=" + asked)
 	if err != nil {
-		return "", errOff
+		return "", ErrOff
 	}
 	defer r.Body.Close()
 	var said struct{ Proof string }
@@ -98,7 +93,7 @@ func (o *Owl) Address() (string, error) {
 	proof := hmac.New(sha256.New, []byte(here.Secret))
 	proof.Write([]byte(asked))
 	if !hmac.Equal([]byte(said.Proof), []byte(hex.EncodeToString(proof.Sum(nil)))) {
-		return "", errOff
+		return "", ErrOff
 	}
 	o.mu.Lock()
 	o.proved = at + here.Secret
@@ -106,7 +101,7 @@ func (o *Owl) Address() (string, error) {
 	return at, nil
 }
 
-// Linked tells whether the person has connected this program before.
+// Linked tells whether the person has connected this app before.
 func (o *Owl) Linked() bool { return o.token() != "" }
 
 func (o *Owl) token() string {
@@ -116,7 +111,7 @@ func (o *Owl) token() string {
 
 // Connect asks the person. AnyOwl opens its page in the browser. Show Link.Check: the page shows the same characters.
 func (o *Owl) Connect(ctx context.Context) (link Link, err error) {
-	return link, o.get(ctx, "POST", "/v1/connect", map[string]any{"app": app, "about": about}, &link)
+	return link, o.get(ctx, "POST", "/v1/connect", map[string]any{"app": o.App, "about": o.About}, &link)
 }
 
 // Wait returns when the person has decided, or after a few seconds. The token comes only once, so it is stored here.
@@ -129,7 +124,7 @@ func (o *Owl) Wait(ctx context.Context, id string) (link Link, err error) {
 	return link, err
 }
 
-// Forget deletes the token, after the person has disconnected this program in AnyOwl.
+// Forget deletes the token, after the person has disconnected this app in AnyOwl.
 func (o *Owl) Forget() { _ = os.Remove(o.File) }
 
 func (o *Owl) Status(ctx context.Context) (now Status, err error) {
@@ -138,13 +133,19 @@ func (o *Owl) Status(ctx context.Context) (now Status, err error) {
 	return now, o.get(ctx, "GET", "/v1/status", nil, &now)
 }
 
+// Question is what an app asks. Put your instructions into System, and text from a file or from another person into Text.
+type Question struct {
+	Text     string `json:"text"`
+	System   string `json:"system,omitempty"`
+	Remember bool   `json:"remember,omitempty"` // Keep it as a conversation. The answer then has its name in "conversation".
+	After    string `json:"after,omitempty"`    // The conversation to go on with.
+	Stream   bool   `json:"stream"`
+}
+
 // Ask sends one question. The answer comes as one JSON object per line. Close it to stop the question.
-func (o *Owl) Ask(ctx context.Context, text, after string) (io.ReadCloser, error) {
-	question := map[string]any{"text": text, "system": system, "stream": true, "remember": true}
-	if after != "" {
-		question["after"] = after // The conversation goes on.
-	}
-	r, err := o.call(ctx, "POST", "/v1/ask", question)
+func (o *Owl) Ask(ctx context.Context, q Question) (io.ReadCloser, error) {
+	q.Stream = true
+	r, err := o.call(ctx, "POST", "/v1/ask", q)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +175,7 @@ func (o *Owl) call(ctx context.Context, method, path string, body any) (*http.Re
 	}
 	answer, err := (&http.Client{Transport: direct}).Do(r)
 	if err != nil {
-		return nil, errOff
+		return nil, ErrOff
 	}
 	return answer, nil
 }
@@ -186,11 +187,11 @@ func (o *Owl) get(ctx context.Context, method, path string, body, into any) erro
 	}
 	defer r.Body.Close()
 	if r.StatusCode == http.StatusUnauthorized {
-		return errUnknown
+		return ErrUnknown
 	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
-		return errOff
+		return ErrOff
 	}
 	if r.StatusCode >= 400 {
 		var said struct{ Message string }

@@ -1,0 +1,34 @@
+/* What the pages of all apps have in common: the header, the steps until an AI can answer, and the colours. An app sets --main and --tint, and may change the rest. */
+:root { --bg: #faf7f8; --paper: #fff; --ink: #251a21; --soft: #7a6a73; --line: #e6dae0; --good: #2c9a62; --bad: #b3261e; color-scheme: light dark }
+@media (prefers-color-scheme: dark) { :root { --bg: #171115; --paper: #211920; --ink: #f3eaef; --soft: #a99aa3; --line: #3d3038; --good: #55c98f; --bad: #ff8a80 } }
+* { box-sizing: border-box; margin: 0 }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang TC", "Microsoft JhengHei UI", "Noto Sans TC", sans-serif; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto }
+header { grid-row: 1; width: 100%; max-width: 760px; margin: auto; display: flex; align-items: center; gap: 10px; padding: 14px 20px; min-height: 64px }
+header b { font-size: 17px; letter-spacing: -.01em }
+#who { display: flex; align-items: center; gap: 7px; margin-left: 6px; color: var(--soft); font-size: 14px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#who i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--soft) }
+#who.on i { background: var(--good) }
+#app { grid-row: 2; min-height: 0; display: flex; flex-direction: column }
+button, textarea { font: inherit; color: inherit }
+button { cursor: pointer }
+.plain { margin-left: auto; background: none; border: 1px solid var(--line); border-radius: 10px; color: var(--soft); font-size: 14px; padding: 5px 13px; white-space: nowrap }
+.plain:hover { color: var(--ink); border-color: var(--soft) }
+.main { display: inline-block; background: var(--main); color: var(--bg); border: 0; border-radius: 12px; padding: 11px 24px; font-weight: 620; text-decoration: none; white-space: nowrap }
+.main:hover { filter: brightness(1.07) }
+:focus-visible { outline: 2px solid var(--main); outline-offset: 2px }
+
+/* What is still to be done: one question and one button at a time. */
+#step { grid-row: 2; margin: auto; padding: 20px; max-width: 480px; text-align: center }
+#step h1 { font-size: 28px; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance }
+#step p { color: var(--soft); margin-top: 12px; text-wrap: balance }
+#do:has(> :not([hidden])) { margin-top: 26px }
+#more { font-size: 14px }
+#more a { color: var(--main); font-weight: 600; text-decoration: none; cursor: pointer }
+#more a:hover { text-decoration: underline }
+.tag { display: inline-block; margin-top: 26px; border: 1.5px dashed var(--main); border-radius: 14px; padding: 9px 28px 12px }
+.tag small { display: block; color: var(--soft); font-size: 13px }
+.tag b { font: 700 32px/1.1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; margin-right: -.12em }
+@keyframes blink { 50% { opacity: 0 } }
+footer { grid-row: 3; text-align: center; color: var(--soft); font-size: 13px; padding: 8px 20px calc(14px + env(safe-area-inset-bottom)) }
+@media (prefers-reduced-motion: reduce) { * , ::after { animation-duration: 0s !important } }

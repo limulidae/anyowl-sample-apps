@@ -1,0 +1,17 @@
+/* This page: a place for a file, and then what it says in short. */
+:root { --main: #2a5d9c; --tint: #e4edf7; --bg: #f7f9fb; --ink: #1b232d; --soft: #66717e; --line: #d5dde6 }
+@media (prefers-color-scheme: dark) { :root { --main: #86b4ea; --tint: #1b2a3d; --bg: #11161c; --ink: #e9eef4; --soft: #97a3b0; --line: #2d3946 } }
+#app { width: 100%; max-width: 760px; margin: auto; height: 100%; padding: 8px 20px 12px }
+#drop { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; border: 2px dashed var(--line); border-radius: 22px; padding: 24px; transition: background .15s, border-color .15s }
+#drop h1 { font-size: 28px; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance }
+#drop p { color: var(--soft); margin: 8px 0 24px }
+#drop .bad { margin: 20px 0 0; color: var(--bad) }
+body.over #drop { background: var(--tint); border-color: var(--main) }
+#short { overflow-y: auto; margin: auto 0; padding: 20px 0 }
+#short h1 { font-size: 15px; font-weight: 600; color: var(--soft); overflow-wrap: anywhere }
+#words { font-size: 21px; line-height: 1.6; margin: 10px 0 12px; white-space: pre-wrap; overflow-wrap: anywhere }
+#words.bad { color: var(--bad); font-size: 17px }
+#words.wait::after { content: ""; display: inline-block; width: 11px; height: 22px; border-radius: 2px; background: var(--main); vertical-align: -4px; margin-left: 3px; animation: blink 1s steps(2) infinite }
+#by { color: var(--soft); font-size: 13px }
+#next { display: flex; gap: 12px; align-items: center; margin-top: 26px }
+#next .plain { margin: 0; padding: 10px 18px; font-size: 16px; border-radius: 12px }

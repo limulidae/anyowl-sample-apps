@@ -1,11 +1,9 @@
-// Summarizes a text file with the AI you already have: go run . notes.txt
+// Summarizes a text file with the AI you already have: go run sum-up.go notes.txt
 //
-// Started without a file, it asks for one: drop a file onto its window. AnyOwl runs on this computer and answers at 127.0.0.1. The first
-// time, it asks you if this program may use your AI.
+// AnyOwl runs on this computer and answers at 127.0.0.1. The first time, it asks you if this program may use your AI.
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"cmp"
 	"encoding/json"
@@ -13,10 +11,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
-	"unicode/utf8"
 )
 
 // Change these for your own program.
@@ -34,50 +30,11 @@ type answer struct {
 }
 
 func main() {
-	if len(os.Args) > 1 {
-		sumUp(os.Args[1])
-	} else {
-		talk()
+	if len(os.Args) != 2 {
+		fail("Which file? go run sum-up.go notes.txt")
 	}
-	hold()
-}
-
-// talk is for a person who opened the program without a file.
-func talk() {
-	in := bufio.NewReader(os.Stdin)
-	for {
-		fmt.Print("Drop a text file here and press Enter: ")
-		line, err := in.ReadString('\n')
-		if file := dropped(line); file != "" {
-			fmt.Println()
-			sumUp(file)
-			fmt.Println()
-		} else if err != nil || strings.TrimSpace(line) == "" {
-			return
-		}
-	}
-}
-
-// dropped finds the file in what a terminal writes when a file is dropped onto it: some put quotes around it, others a \ before spaces.
-func dropped(line string) string {
-	line = strings.TrimSpace(line)
-	for _, file := range []string{line, strings.Trim(line, `"'`), regexp.MustCompile(`\\(.)`).ReplaceAllString(line, "$1")} {
-		if info, err := os.Stat(file); err == nil && !info.IsDir() {
-			return file
-		}
-	}
-	if line != "" {
-		fmt.Println("There is no such file.")
-	}
-	return ""
-}
-
-func sumUp(file string) {
-	text, err := os.ReadFile(file)
+	text, err := os.ReadFile(os.Args[1])
 	must(err)
-	if !utf8.Valid(text) {
-		fail("This is not a text file. Save it as text (UTF-8) first.")
-	}
 	token, err := os.ReadFile(tokenFile())
 	if err != nil {
 		token = connect()
@@ -193,6 +150,5 @@ func must(err error) {
 
 func fail(words ...any) {
 	fmt.Fprintln(os.Stderr, words...)
-	hold()
 	os.Exit(1)
 }

@@ -1,7 +1,6 @@
-// Small talk is a small chat for the person at this computer. The answers come from the AI that they already have, through AnyOwl.
-//
-// It shows its page in the browser, and ends by itself when that page is closed. What a program needs to use AnyOwl is all in owl.go.
-package main
+// Package window shows an app as a page in the person's browser, with nothing to install. It opens the page, leads the person to AnyOwl until
+// an AI can answer, passes questions on, and ends the app when its page is closed.
+package window
 
 import (
 	"context"
@@ -22,10 +21,20 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/limulidae/anyowl-sample-apps/apps/owl"
 )
 
-//go:embed page
-var files embed.FS
+// App is what one app has of its own.
+type App struct {
+	Name, About string
+	Page        fs.FS  // It holds index.html. What lies in shared/ is there too.
+	System      string // What the AI is told to do with each text.
+	Remember    bool   // A question can go on with the conversation before it.
+}
+
+//go:embed shared
+var shared embed.FS
 
 const getAnyOwl = "https://github.com/limulidae/AnyOwl/blob/main/INSTALL.md"
 
@@ -33,7 +42,7 @@ const getAnyOwl = "https://github.com/limulidae/AnyOwl/blob/main/INSTALL.md"
 type state struct {
 	Here    bool   `json:"here"`    // AnyOwl has run on this computer before.
 	Running bool   `json:"running"` // It runs now.
-	Linked  bool   `json:"linked"`  // The person has allowed Small talk to ask.
+	Linked  bool   `json:"linked"`  // The person has allowed the app to ask.
 	Check   string `json:"check"`   // They are being asked: AnyOwl shows the same four characters.
 	Open    string `json:"open"`    // The AnyOwl page, if it could not be opened for them.
 	Refused bool   `json:"refused"` // They said no.
@@ -45,7 +54,8 @@ type state struct {
 }
 
 type server struct {
-	owl  *Owl
+	app  App
+	owl  *owl.Owl
 	key  string
 	stop context.CancelFunc
 
@@ -58,13 +68,14 @@ type server struct {
 	asking  context.CancelFunc
 }
 
-func main() {
+// Run shows the app and returns when it is over.
+func Run(app App) {
 	log.SetFlags(0)
 	folder, err := os.UserConfigDir()
 	if err != nil {
 		log.Fatal(err)
 	}
-	folder = filepath.Join(folder, app)
+	folder = filepath.Join(folder, app.Name)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		log.Fatal(err)
 	}
@@ -82,7 +93,7 @@ func main() {
 		log.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	s := &server{owl: &Owl{File: filepath.Join(folder, "anyowl.token")}, key: rand.Text(), stop: stop,
+	s := &server{app: app, owl: &owl.Owl{App: app.Name, About: app.About, File: filepath.Join(folder, "anyowl.token")}, key: rand.Text(), stop: stop,
 		changed: make(chan struct{}), tickets: map[string]bool{}, since: time.Now().Add(time.Minute)} // The browser may need a while to start.
 	at := "http://" + l.Addr().String()
 	data, _ := json.Marshal(first{at, s.key})
@@ -94,7 +105,7 @@ func main() {
 	go web.Serve(l)
 	go s.watch(ctx)
 	go onSignal(stop)
-	fmt.Println("Small talk is open in your browser. It stops when you close its page.")
+	fmt.Println(app.Name + " is open in your browser. It stops when you close its page.")
 	show(at + "/?ticket=" + s.ticket())
 	<-ctx.Done()
 	web.Close()
@@ -114,7 +125,7 @@ func other(file string) string {
 		return ""
 	}
 	q.Header.Set("Authorization", r.Key)
-	a, err := (&http.Client{Transport: direct, Timeout: 2 * time.Second}).Do(q)
+	a, err := (&http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 2 * time.Second}).Do(q)
 	if err != nil {
 		return ""
 	}
@@ -135,9 +146,10 @@ func show(address string) {
 // ---- For the page ----
 
 func (s *server) handler() http.Handler {
-	page, _ := fs.Sub(files, "page")
+	own, _ := fs.Sub(shared, "shared")
 	m := http.NewServeMux()
-	m.Handle("GET /", http.FileServerFS(page))
+	m.Handle("GET /", http.FileServerFS(s.app.Page))
+	m.Handle("GET /shared/", http.StripPrefix("/shared/", http.FileServerFS(own)))
 	m.HandleFunc("GET /state", s.tell)
 	m.HandleFunc("POST /connect", s.connect)
 	m.HandleFunc("POST /ask", s.ask)
@@ -157,13 +169,13 @@ func (s *server) handler() http.Handler {
 			return
 		}
 		if s.use(r.URL.Query().Get("ticket")) {
-			http.SetCookie(w, &http.Cookie{Name: "small-talk", Value: s.key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.SetCookie(w, &http.Cookie{Name: s.cookie(r), Value: s.key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 			h.Set("Content-Type", "text/html; charset=utf-8")
-			fmt.Fprint(w, `<!doctype html><meta http-equiv="refresh" content="0;url=/"><title>Small talk</title>`)
+			fmt.Fprint(w, `<!doctype html><meta http-equiv="refresh" content="0;url=/"><title></title>`)
 			return
 		}
-		if c, err := r.Cookie("small-talk"); err != nil || !s.same(c.Value) {
-			http.Error(w, "Start Small talk again to open its page.", http.StatusForbidden)
+		if c, err := r.Cookie(s.cookie(r)); err != nil || !s.same(c.Value) {
+			http.Error(w, "Start "+s.app.Name+" again to open its page.", http.StatusForbidden)
 			return
 		}
 		if from := r.Header.Get("Sec-Fetch-Site"); r.Method != "GET" && from != "" && from != "same-origin" {
@@ -172,6 +184,12 @@ func (s *server) handler() http.Handler {
 		}
 		m.ServeHTTP(w, r)
 	})
+}
+
+// cookie has the port in its name, because all apps at 127.0.0.1 share their cookies.
+func (s *server) cookie(r *http.Request) string {
+	_, port, _ := net.SplitHostPort(r.Host)
+	return "app-" + port
 }
 
 func (s *server) same(key string) bool {
@@ -233,7 +251,7 @@ func (s *server) change(f func(*state)) {
 	}
 }
 
-// watch looks once a second at how AnyOwl is, and ends Small talk when no page has been open for a while.
+// watch looks once a second at how AnyOwl is, and ends the app when no page has been open for a while.
 func (s *server) watch(ctx context.Context) {
 	for ctx.Err() == nil {
 		s.mu.Lock()
@@ -249,17 +267,17 @@ func (s *server) watch(ctx context.Context) {
 }
 
 func (s *server) look(ctx context.Context) {
-	next := state{Here: Here(), Get: getAnyOwl + map[string]string{"windows": "#windows", "darwin": "#mac", "linux": "#linux"}[runtime.GOOS]}
+	next := state{Here: owl.Here(), Get: getAnyOwl + map[string]string{"windows": "#windows", "darwin": "#mac", "linux": "#linux"}[runtime.GOOS]}
 	if _, err := s.owl.Address(); err == nil {
 		next.Running, next.Linked = true, s.owl.Linked()
 	}
 	if next.Linked {
 		status, err := s.owl.Status(ctx)
 		switch {
-		case errors.Is(err, errUnknown): // The person disconnected Small talk in AnyOwl.
+		case errors.Is(err, owl.ErrUnknown): // The person disconnected the app in AnyOwl.
 			s.owl.Forget()
 			next.Linked = false
-		case errors.Is(err, errOff):
+		case errors.Is(err, owl.ErrOff):
 			next.Running = false
 		}
 		next.Ready, next.Paused = status.Ready, status.Paused
@@ -324,12 +342,12 @@ func (s *server) connect(w http.ResponseWriter, _ *http.Request) {
 // ask passes a question on, and the answer back as it comes. When the page stops reading, the question is stopped.
 func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Text, After string }
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in) != nil || strings.TrimSpace(in.Text) == "" {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&in) != nil || strings.TrimSpace(in.Text) == "" {
 		http.Error(w, "A question is needed.", http.StatusBadRequest)
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-ndjson")
-	answer, err := s.owl.Ask(r.Context(), in.Text, in.After)
+	answer, err := s.owl.Ask(r.Context(), owl.Question{Text: in.Text, System: s.app.System, Remember: s.app.Remember, After: in.After})
 	if err != nil {
 		_ = json.NewEncoder(w).Encode(map[string]string{"type": "error", "message": "AnyOwl is not running.", "fix": "Start it and ask again."})
 		return

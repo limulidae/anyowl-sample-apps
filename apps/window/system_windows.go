@@ -1,4 +1,4 @@
-package main
+package window
 
 import (
 	"os"
@@ -7,7 +7,7 @@ import (
 )
 
 func browse(address string) error {
-	if os.Getenv("SMALL_TALK_NO_BROWSER") != "" {
+	if os.Getenv("APP_NO_BROWSER") != "" {
 		return os.ErrInvalid
 	}
 	return exec.Command("rundll32", "url.dll,FileProtocolHandler", address).Start()

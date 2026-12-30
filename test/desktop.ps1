@@ -19,12 +19,9 @@ foreach ($one in 'Small-talk', 'Sum-up') {
   Start-Sleep 12
   Shot "windows-$one-open"
   if (-not (Get-Process "$one-Windows" -ErrorAction SilentlyContinue)) { Write-Host "NOT  $one does not run"; exit 1 }
-  if ($one -eq 'Small-talk') {
-    Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep 13
-    if (Get-Process "$one-Windows" -ErrorAction SilentlyContinue) { Write-Host "NOT  $one still runs without its page"; exit 1 }
-    Write-Host "ok   $one opens the browser, and ends with it"
-  }
-  Get-Process "$one-Windows" -ErrorAction SilentlyContinue | Stop-Process -Force
+  Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Sleep 13
+  if (Get-Process "$one-Windows" -ErrorAction SilentlyContinue) { Write-Host "NOT  $one still runs without its page"; exit 1 }
+  Write-Host "ok   $one opens the browser, and ends with it"
 }
 exit 0
