@@ -16,6 +16,7 @@ const owl = owlSite({
 })
 const me = () => 'you@demo'
 const going = new Map()
+const how = ({ after }) => ({ system: 'You are a friendly partner in a small chat. Answer briefly.', ...(after ? { after } : { remember: true }) })
 
 const api = {
   async 'GET /api/me'(req, res) {
@@ -26,9 +27,13 @@ const api = {
     const { code, site, open } = await owl.link(me(req))
     json(res, { code, site, open })
   },
+  async 'POST /api/soon'(req, res) { // The user began to write.
+    owl.ai(me(req)).soon?.(how(await body(req)))
+    res.writeHead(204).end()
+  },
   async 'POST /api/ask'(req, res) {
     const { id, text, after } = await body(req)
-    const answer = owl.ai(me(req)).ask(text, { id, system: 'You are a friendly partner in a small chat. Answer briefly.', ...(after ? { after } : { remember: true }) })
+    const answer = owl.ai(me(req)).ask(text, { id, ...how({ after }) })
     going.set(id, answer)
     res.on('close', () => { if (going.has(id)) answer.stop() }) // The user closed the page.
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })

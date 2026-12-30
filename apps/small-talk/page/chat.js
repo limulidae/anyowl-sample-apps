@@ -72,6 +72,7 @@ $('ask').onsubmit = e => {
   $('text').value = ''
   say(text)
 }
+$('text').oninput = () => { if (!going && $('text').value.trim()) soon(after) }
 $('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!going) $('ask').requestSubmit() } }
 
 start({

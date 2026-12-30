@@ -76,13 +76,21 @@ async def link(request):
     return JSONResponse({"code": made["code"], "site": made["site"], "open": made["open"]})
 
 
+def how(q):
+    return {"system": "You are a friendly partner in a small chat. Answer briefly.", **({"after": q["after"]} if q.get("after") else {"remember": True})}
+
+
+async def soon(request):  # The user began to write.
+    await owl.ai(me(request)).soon(**how(await request.json()))
+    return Response(status_code=204)
+
+
 async def ask(request):
     q = await request.json()
-    more = {"after": q["after"]} if q.get("after") else {"remember": True}
 
     async def lines():  # When the user closes the page, this ends and the question is stopped.
         try:
-            async for event in owl.ai(me(request)).events(q["text"], id=q["id"], system="You are a friendly partner in a small chat. Answer briefly.", **more):
+            async for event in owl.ai(me(request)).events(q["text"], id=q["id"], **how(q)):
                 yield json.dumps(event) + "\n"
         except OwlError as e:
             yield json.dumps({"type": "error", "code": e.code, "message": e.message, "fix": e.fix}) + "\n"
@@ -109,6 +117,7 @@ def own(handler):
 app = Starlette(routes=[
     Route("/api/me", about_me),
     Route("/api/link", own(link), methods=["POST"]),
+    Route("/api/soon", own(soon), methods=["POST"]),
     Route("/api/ask", own(ask), methods=["POST"]),
     Route("/api/stop", own(stop), methods=["POST"]),
     WebSocketRoute("/owl", owl),

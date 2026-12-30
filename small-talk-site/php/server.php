@@ -71,6 +71,9 @@ final class Site {
             unset($this->refused[$account]);
             $open = 'anyowl://link?site=' . rawurlencode($this->door) . "&code=$code";
             $c->reply(200, 'application/json', json(['code' => $code, 'site' => $this->door, 'open' => $open]));
+        } elseif ($what === 'POST /api/soon') { // The user began to write. The AI's program is then open when the question comes.
+            $this->computerOf($account)?->say(['type' => 'soon'] + $this->settings(field($sent, 'after')));
+            $c->reply(204);
         } elseif ($what === 'POST /api/ask') {
             $this->ask($c, $account, $sent);
         } elseif ($what === 'POST /api/stop') {
@@ -84,6 +87,11 @@ final class Site {
         }
     }
 
+    /** Add other fields of a question here: system, schema, web and so on. */
+    private function settings(string $after): array {
+        return ['remember' => true] + ($after === '' ? [] : ['after' => $after]);
+    }
+
     private function ask(Connection $c, string $account, ?object $sent): void {
         [$id, $text, $after] = [field($sent, 'id'), trim(field($sent, 'text')), field($sent, 'after')];
         // The page allows 20,000 characters, which are at most 60,000 bytes.
@@ -94,9 +102,7 @@ final class Site {
         $c->out = "HTTP/1.1 200 \r\nContent-Type: application/x-ndjson\r\nCache-Control: no-store\r\n"
             . "X-Accel-Buffering: no\r\nConnection: close\r\n\r\n"; // This tells nginx to forward the text as it arrives.
         $c->patience = INF;
-        // Add other fields of a question here: system, schema, web and so on.
-        $ask = ['type' => 'ask', 'id' => $id, 'text' => $text, 'remember' => true];
-        $q = new Question($account, $ask + ($after === '' ? [] : ['after' => $after]), $c);
+        $q = new Question($account, ['type' => 'ask', 'id' => $id, 'text' => $text] + $this->settings($after), $c);
         $this->questions["$account $id"] = $q;
         $this->give($q);
     }

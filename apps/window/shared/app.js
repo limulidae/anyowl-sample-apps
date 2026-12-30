@@ -4,6 +4,7 @@
 //
 //   start({ title, why, again, change })   title and why: what the app is for. again: AnyOwl was connected anew. change: something is new.
 //   for await (const event of ask(text, after, signal)) …
+//   soon(after)   The person writes. The answer then begins sooner.
 
 const $ = id => document.getElementById(id)
 const app = document.title
@@ -85,8 +86,16 @@ function start({ title, why, again, change }) {
 
 const post = (path, body, signal) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}), signal })
 
+let said = 0
+function soon(after) {
+  if (!now?.ready || Date.now() - said < 5000) return // On every key would be too often.
+  said = Date.now()
+  post('soon', { after }).catch(() => {})
+}
+
 // ask gives AnyOwl's events as they come. The last one is "done" or "error"; without one, the answer was cut off. Abort the signal to stop.
 async function* ask(text, after, signal) {
+  said = 0
   const r = await post('ask', { text, after }, signal)
   if (!r.ok) return yield { type: 'error', message: await r.text() }
   let rest = ''

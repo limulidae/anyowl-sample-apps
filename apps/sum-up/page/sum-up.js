@@ -64,7 +64,7 @@ async function sum(text, name) {
   if (last?.type !== 'done') { words.textContent = wrong(last); words.className = 'bad' } else $('copy').hidden = false
 }
 
-$('pick').onclick = () => $('file').click()
+$('pick').onclick = () => { soon(''); $('file').click() }
 $('file').onchange = () => take($('file').files[0])
 $('another').onclick = back
 $('copy').onclick = async () => {
@@ -75,7 +75,7 @@ $('copy').onclick = async () => {
 // A file can be dropped anywhere on the page. A browser would open it otherwise.
 let inside = 0
 const mark = on => document.body.classList.toggle('over', on && shown && now.ready)
-addEventListener('dragenter', e => { e.preventDefault(); inside++; mark(true) })
+addEventListener('dragenter', e => { e.preventDefault(); inside++; mark(true); soon('') })
 addEventListener('dragleave', () => { if (--inside <= 0) { inside = 0; mark(false) } })
 addEventListener('dragover', e => e.preventDefault())
 addEventListener('drop', e => { e.preventDefault(); inside = 0; mark(false); take(e.dataTransfer.files[0]) })

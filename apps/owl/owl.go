@@ -152,6 +152,14 @@ func (o *Owl) Ask(ctx context.Context, q Question) (io.ReadCloser, error) {
 	return r.Body, nil
 }
 
+// Soon tells AnyOwl that the person began to write such a question. It then opens the AI's program ahead, and the answer begins sooner.
+// Nothing is asked or counted. An AnyOwl that does not know this yet answers "not found", and nothing is lost.
+func (o *Owl) Soon(ctx context.Context, q Question) {
+	if r, err := o.call(ctx, "POST", "/v1/soon", q); err == nil {
+		r.Body.Close()
+	}
+}
+
 // ---- One request ----
 
 // Requests to this computer never go through a proxy: it would see the token.

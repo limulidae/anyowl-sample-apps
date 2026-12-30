@@ -138,7 +138,15 @@ $('ask').onsubmit = e => {
   const text = $('text').value.trim()
   if (!text) return
   $('text').value = ''
+  said = 0
   ask(text)
+}
+// While the user writes, the AI's program is opened on their computer. The answer then begins sooner.
+let said = 0
+$('text').oninput = () => {
+  if (going || !me || !me.status || !me.status.ready || Date.now() - said < 5000) return
+  said = Date.now()
+  api('soon', { after }).catch(() => {}) // A server that does not know this is no harm.
 }
 $('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!going) $('ask').requestSubmit() } }
 

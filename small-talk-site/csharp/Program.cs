@@ -67,7 +67,7 @@ app.MapPost("/api/link", (HttpContext http) =>
 app.MapPost("/api/ask", async (Ask ask, HttpContext http) =>
 {
     if (string.IsNullOrEmpty(ask.Id) || string.IsNullOrEmpty(ask.Text)) return Results.BadRequest();
-    var question = new Question(Me(http), ask with { After = ask.After == "" ? null : ask.After });
+    var question = new Question(Me(http), ask with { Type = "ask", After = ask.After == "" ? null : ask.After });
     lock (door) if (!questions.TryAdd(ask.Id, question)) return Results.Conflict();
     using var watch = new Timer(_ => GiveUp(question), null, 0, 1000);
     http.Response.ContentType = "application/x-ndjson";
@@ -86,6 +86,13 @@ app.MapPost("/api/ask", async (Ask ask, HttpContext http) =>
     if (!answered) Stop(question);
     lock (door) questions.Remove(ask.Id);
     return Results.Empty;
+});
+
+// The user began to write. The AI's program is then open when the question comes.
+app.MapPost("/api/soon", (Ask ask, HttpContext http) =>
+{
+    lock (door) _ = Best(Me(http))?.Line?.Say(ask with { Type = "soon", After = ask.After == "" ? null : ask.After });
+    return Results.NoContent();
 });
 
 app.MapPost("/api/stop", (Ask ask, HttpContext http) =>
@@ -221,7 +228,7 @@ void GiveUp(Question q)
 // A question as it is sent. YOURS: add the fields you need, such as `system`, which says who the AI is on your site.
 record Ask(string Id, string Text, string? After, int? Seen)
 {
-    public string Type => "ask";
+    public string Type { get; init; } = "ask";
     public bool Remember => true; // The next question can then continue this conversation, with `after`.
 }
 

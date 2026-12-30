@@ -153,6 +153,7 @@ func (s *server) handler() http.Handler {
 	m.HandleFunc("GET /state", s.tell)
 	m.HandleFunc("POST /connect", s.connect)
 	m.HandleFunc("POST /ask", s.ask)
+	m.HandleFunc("POST /soon", s.soon)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
@@ -339,6 +340,19 @@ func (s *server) connect(w http.ResponseWriter, _ *http.Request) {
 	}()
 }
 
+func (s *server) question(text, after string) owl.Question {
+	return owl.Question{Text: text, System: s.app.System, Remember: s.app.Remember, After: after}
+}
+
+// soon says that a question comes: the same one as in ask, but for the text.
+func (s *server) soon(w http.ResponseWriter, r *http.Request) {
+	var in struct{ After string }
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in) == nil {
+		s.owl.Soon(r.Context(), s.question("", in.After))
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // ask passes a question on, and the answer back as it comes. When the page stops reading, the question is stopped.
 func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Text, After string }
@@ -347,7 +361,7 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-ndjson")
-	answer, err := s.owl.Ask(r.Context(), owl.Question{Text: in.Text, System: s.app.System, Remember: s.app.Remember, After: in.After})
+	answer, err := s.owl.Ask(r.Context(), s.question(in.Text, in.After))
 	if err != nil {
 		_ = json.NewEncoder(w).Encode(map[string]string{"type": "error", "message": "AnyOwl is not running.", "fix": "Start it and ask again."})
 		return

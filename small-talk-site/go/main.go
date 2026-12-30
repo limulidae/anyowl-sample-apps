@@ -84,6 +84,7 @@ func main() {
 	http.HandleFunc("GET /owl", door)
 	http.HandleFunc("GET /api/me", showMe)
 	http.HandleFunc("POST /api/link", newCode)
+	http.HandleFunc("POST /api/soon", soon)
 	http.HandleFunc("POST /api/ask", ask)
 	http.HandleFunc("POST /api/stop", stop)
 	log.Print("Open ", address)
@@ -123,16 +124,41 @@ var problems = map[string]string{
 	"stopped":      "The question was stopped.",
 }
 
+// settings is what a question has besides its id and its text.
+func settings(kind, after string) object {
+	q := object{"type": kind, "system": system, "remember": true}
+	if after != "" {
+		q["after"] = after
+	}
+	return q
+}
+
+// soon tells the computer that the user began to write. The AI's program is then open when the question comes.
+func soon(w http.ResponseWriter, r *http.Request) {
+	var in struct{ After string }
+	if !read(w, r, &in) {
+		return
+	}
+	mu.Lock()
+	var l *line
+	if c := choose(me(r)); c != nil {
+		l = c.line
+	}
+	mu.Unlock()
+	if l != nil {
+		l.say(settings("soon", in.After))
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func ask(w http.ResponseWriter, r *http.Request) {
 	var in struct{ ID, Text, After string }
 	if !read(w, r, &in) {
 		return
 	}
 	q := &question{id: in.ID, account: me(r), news: make(chan bool, 1)}
-	q.ask = object{"type": "ask", "id": in.ID, "text": in.Text, "system": system, "remember": true}
-	if in.After != "" {
-		q.ask["after"] = in.After
-	}
+	q.ask = settings("ask", in.After)
+	q.ask["id"], q.ask["text"] = in.ID, in.Text
 	mu.Lock()
 	if questions[q.id] != nil {
 		mu.Unlock()

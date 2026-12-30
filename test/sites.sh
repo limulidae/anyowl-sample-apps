@@ -16,6 +16,8 @@ site() {
   for _ in $(seq 300); do curl -s -o /dev/null "http://127.0.0.1:$port/api/me" && break; sleep 0.2; done
   curl -sf "http://127.0.0.1:$port/" | grep -q "<title>Small talk" || { echo "NOT  its page is not there"; failed=1; }
   node test/no.mjs $port || failed=1
+  # The AnyOwl that people have may be one whose package does not know this yet.
+  [ "$name" = node ] && ! grep -q soon "${ANYOWL:-../AnyOwl}/clients/js/answer.js" || node test/soon.mjs $port || failed=1
   code=$(curl -s -X POST "http://127.0.0.1:$port/api/link" | sed 's/.*"code" *: *"\([A-Z0-9]*\)".*/\1/')
   "$exe" check-site "http://127.0.0.1:$port/owl" "$code" --ask "exec curl -sN -X POST http://127.0.0.1:$port/api/ask -d '{\"id\":\"q'\$\$'\",\"text\":\"Count\"}'" || failed=1
   kill $pid 2>/dev/null || true

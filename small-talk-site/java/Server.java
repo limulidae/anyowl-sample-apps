@@ -106,6 +106,11 @@ public class Server {
                     String open = "anyowl://link?site=" + URLEncoder.encode(DOOR, UTF_8) + "&code=" + code;
                     reply(out, "200 OK", "application/json", Json.write(object("code", code, "site", DOOR, "open", open)));
                 }
+                case "POST /api/soon" -> { // The user began to write. The AI's program is then open when the question comes.
+                    Computer computer = newest(account);
+                    if (computer != null) computer.line.say(object("type", "soon", "system", SYSTEM, "remember", true, "after", text(Json.read(request.body), "after")));
+                    reply(out, "204 No Content", "text/plain", "");
+                }
                 case "POST /api/ask" -> ask(account, Json.read(request.body), socket);
                 case "POST /api/stop" -> {
                     Question question = questions.get(account + " " + text(Json.read(request.body), "id"));
