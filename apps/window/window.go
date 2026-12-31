@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -31,6 +32,7 @@ type App struct {
 	Page        fs.FS  // It holds index.html. What lies in shared/ is there too.
 	System      string // What the AI is told to do with each text.
 	Remember    bool   // A question can go on with the conversation before it.
+	Web         bool   // The AI may search the web for it.
 }
 
 //go:embed shared
@@ -49,14 +51,34 @@ type state struct {
 	Problem string `json:"problem"`
 	Ready   bool   `json:"ready"` // An AI can answer.
 	Paused  bool   `json:"paused"`
-	AI      string `json:"ai"`
+	AI      string `json:"ai"` // The one that answers.
+	AIs     []ai   `json:"ais"`
+	Web     bool   `json:"web"` // The person allows the app to search the web.
+	Choice  choice `json:"choice"`
 	Get     string `json:"get"` // Where to get AnyOwl for this computer.
+}
+
+// ai is one that the person may choose here.
+type ai struct {
+	ID     string      `json:"id"`
+	Name   string      `json:"name"`
+	Models []owl.Model `json:"models"`
+	Web    bool        `json:"web"`   // It can search.
+	There  bool        `json:"there"` // It is chosen in AnyOwl only, because it costs money for each question.
+}
+
+// choice is what the person chose on the page. It is kept for the next time.
+type choice struct {
+	AI    string `json:"ai"` // None is the one that AnyOwl takes first.
+	Model string `json:"model"`
+	NoWeb bool   `json:"noWeb"`
 }
 
 type server struct {
 	app  App
 	owl  *owl.Owl
 	key  string
+	kept string // The file of the choice.
 	stop context.CancelFunc
 
 	mu      sync.Mutex
@@ -93,8 +115,11 @@ func Run(app App) {
 		log.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	s := &server{app: app, owl: &owl.Owl{App: app.Name, About: app.About, File: filepath.Join(folder, "anyowl.token")}, key: rand.Text(), stop: stop,
+	s := &server{app: app, owl: &owl.Owl{App: app.Name, About: app.About, File: filepath.Join(folder, "anyowl.token"), Web: app.Web}, key: rand.Text(), kept: filepath.Join(folder, "choice.json"), stop: stop,
 		changed: make(chan struct{}), tickets: map[string]bool{}, since: time.Now().Add(time.Minute)} // The browser may need a while to start.
+	if data, err := os.ReadFile(s.kept); err == nil {
+		_ = json.Unmarshal(data, &s.now.Choice)
+	}
 	at := "http://" + l.Addr().String()
 	data, _ := json.Marshal(first{at, s.key})
 	if err := os.WriteFile(running, data, 0o600); err != nil {
@@ -154,6 +179,7 @@ func (s *server) handler() http.Handler {
 	m.HandleFunc("POST /connect", s.connect)
 	m.HandleFunc("POST /ask", s.ask)
 	m.HandleFunc("POST /soon", s.soon)
+	m.HandleFunc("POST /choose", s.choose)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
@@ -246,7 +272,7 @@ func (s *server) change(f func(*state)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	was := s.now
-	if f(&s.now); s.now != was {
+	if f(&s.now); !reflect.DeepEqual(s.now, was) {
 		close(s.changed)
 		s.changed = make(chan struct{})
 	}
@@ -281,23 +307,57 @@ func (s *server) look(ctx context.Context) {
 		case errors.Is(err, owl.ErrOff):
 			next.Running = false
 		}
-		next.Ready, next.Paused = status.Ready, status.Paused
-		for _, ai := range status.AI {
-			if ai.Ready {
-				next.AI = ai.Name
-				break
+		next.Ready, next.Paused, next.Web = status.Ready, status.Paused, status.Rights.Web
+		for _, a := range status.AI {
+			if a.Ready {
+				next.AIs = append(next.AIs, ai{a.ID, a.Name, a.Models, a.Can.Web, a.Way == "key" && len(next.AIs) > 0})
 			}
 		}
 	}
 	s.change(func(now *state) {
-		if next.Running && !next.Linked {
-			next.Check, next.Open, next.Refused, next.Problem = now.Check, now.Open, now.Refused, now.Problem
+		if next.Running {
+			next.Check, next.Open = now.Check, now.Open // It may be asking for more.
 		}
+		if next.Running && !next.Linked {
+			next.Refused, next.Problem = now.Refused, now.Problem
+		}
+		next.Choice = now.Choice
+		next.AI = next.answers().Name
 		*now = next
 	})
 }
 
-// connect asks the person in AnyOwl, and waits for their answer in the background.
+// answers is the AI that a question goes to: the one that was chosen, or the first.
+func (now state) answers() ai {
+	var first ai
+	for i, a := range now.AIs {
+		if a.ID == now.Choice.AI && !a.There {
+			return a
+		}
+		if i == 0 {
+			first = a
+		}
+	}
+	return first
+}
+
+// choose keeps what the person chose on the page.
+func (s *server) choose(w http.ResponseWriter, r *http.Request) {
+	var in choice
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&in) != nil {
+		http.Error(w, "A choice is needed.", http.StatusBadRequest)
+		return
+	}
+	s.change(func(now *state) {
+		now.Choice = in
+		now.AI = now.answers().Name
+	})
+	data, _ := json.Marshal(in)
+	_ = os.WriteFile(s.kept, data, 0o600)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// connect asks the person in AnyOwl, for the first time or for more, and waits for their answer in the background.
 func (s *server) connect(w http.ResponseWriter, _ *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	s.mu.Lock()
@@ -331,7 +391,7 @@ func (s *server) connect(w http.ResponseWriter, _ *http.Request) {
 		}
 		s.change(func(now *state) {
 			now.Check, now.Open = "", ""
-			now.Refused = said.Status == "no"
+			now.Refused = said.Status == "no" && !now.Linked
 			if err != nil {
 				now.Problem = "The request to connect has ended. Press Connect again."
 			}
@@ -341,7 +401,14 @@ func (s *server) connect(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) question(text, after string) owl.Question {
-	return owl.Question{Text: text, System: s.app.System, Remember: s.app.Remember, After: after}
+	s.mu.Lock()
+	now, a := s.now, s.now.answers()
+	s.mu.Unlock()
+	q := owl.Question{Text: text, System: s.app.System, Remember: s.app.Remember, After: after, Web: s.app.Web && a.Web && !now.Choice.NoWeb}
+	if a.ID == now.Choice.AI {
+		q.AI, q.Model = a.ID, now.Choice.Model
+	}
+	return q
 }
 
 // soon says that a question comes: the same one as in ask, but for the text.

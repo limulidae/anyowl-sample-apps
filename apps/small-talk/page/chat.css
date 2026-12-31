@@ -13,7 +13,25 @@
 .answer small { display: block; color: var(--soft); font-size: 13px; margin-top: 4px }
 .answer .bad { color: var(--bad) }
 
-#ask { display: flex; gap: 10px; align-items: flex-end; padding: 10px 20px 4px }
+#ask { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 10px 20px 4px }
 #text:focus-visible { outline-offset: -1px }
 #text { flex: 1; min-width: 0; resize: none; border: 1px solid var(--line); background: var(--paper); border-radius: 14px; padding: 11px 16px; max-height: 180px; field-sizing: content }
 #send { min-width: 84px; min-height: 48px; padding: 11px 18px }
+
+/* Who answers, and whether it may search */
+#who.on { display: none }
+#with { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 14px; color: var(--soft) }
+#with select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 5px 8px; max-width: 220px; text-overflow: ellipsis }
+#with :disabled { opacity: .55 }
+#search { display: flex; align-items: center; gap: 7px; cursor: pointer }
+#search input { position: absolute; opacity: 0 }
+#search i { width: 32px; height: 19px; border-radius: 10px; background: var(--line); position: relative }
+#search i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 13px; height: 13px; border-radius: 50%; background: var(--paper) }
+#search :checked + i { background: var(--main) }
+#search :checked + i::after { left: 16px }
+#search :disabled + i { opacity: .5 }
+#search :focus-visible + i { outline: 2px solid var(--main); outline-offset: 2px }
+#note { color: var(--ink) }
+.answer a { color: var(--main); overflow-wrap: anywhere }
+.turn { align-self: center; color: var(--soft); font-size: 13px; text-align: center }
+.search { color: var(--soft); font-size: 13px }

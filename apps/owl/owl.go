@@ -33,6 +33,7 @@ var (
 type Owl struct {
 	App, About string // What the person reads when AnyOwl asks them.
 	File       string // Where the token is kept.
+	Web        bool   // It would like to search the web.
 
 	mu     sync.Mutex
 	proved string // The address and secret that have been checked.
@@ -41,10 +42,22 @@ type Owl struct {
 // Status is what AnyOwl says about this app and the AIs that may answer it.
 type Status struct {
 	Ready, Paused bool
-	AI            []struct {
-		Name  string
-		Ready bool
-	}
+	Rights        struct{ Web bool } // What the person allowed.
+	AI            []AI               // The first one that is ready answers, if a question names none.
+}
+
+// AI is one that may answer this app.
+type AI struct {
+	ID, Name string
+	Way      string // "key": it costs money for each question. Then the person must put it first, or choose it for this app, in AnyOwl.
+	Ready    bool
+	Can      struct{ Web bool } // It can search the web, and the person allows that.
+	Models   []Model
+}
+
+type Model struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // Link is a request to connect that waits for the person.
@@ -109,14 +122,15 @@ func (o *Owl) token() string {
 	return strings.TrimSpace(string(data))
 }
 
-// Connect asks the person. AnyOwl opens its page in the browser. Show Link.Check: the page shows the same characters.
+// Connect asks the person. AnyOwl opens its page in the browser. Show Link.Check: the page shows the same characters. An app that is
+// connected already asks for more this way. What it has goes on meanwhile, and its token stays the same.
 func (o *Owl) Connect(ctx context.Context) (link Link, err error) {
-	return link, o.get(ctx, "POST", "/v1/connect", map[string]any{"app": o.App, "about": o.About}, &link)
+	return link, o.get(ctx, "POST", "/v1/connect", map[string]any{"app": o.App, "about": o.About, "needs": map[string]any{"web": o.Web}}, &link)
 }
 
 // Wait returns when the person has decided, or after a few seconds. The token comes only once, so it is stored here.
 func (o *Owl) Wait(ctx context.Context, id string) (link Link, err error) {
-	if err = o.get(ctx, "GET", "/v1/connect/"+id+"?wait=20", nil, &link); err == nil && link.Status == "yes" {
+	if err = o.get(ctx, "GET", "/v1/connect/"+id+"?wait=20", nil, &link); err == nil && link.Token != "" {
 		if err = os.MkdirAll(filepath.Dir(o.File), 0o700); err == nil {
 			err = os.WriteFile(o.File, []byte(link.Token), 0o600)
 		}
@@ -139,6 +153,9 @@ type Question struct {
 	System   string `json:"system,omitempty"`
 	Remember bool   `json:"remember,omitempty"` // Keep it as a conversation. The answer then has its name in "conversation".
 	After    string `json:"after,omitempty"`    // The conversation to go on with.
+	AI       string `json:"ai,omitempty"`       // The person's own choice in AnyOwl comes before it.
+	Model    string `json:"model,omitempty"`
+	Web      bool   `json:"web,omitempty"` // The AI may search the web. Only for one that can.
 	Stream   bool   `json:"stream"`
 }
 

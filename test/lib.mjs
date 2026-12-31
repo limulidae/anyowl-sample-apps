@@ -1,8 +1,9 @@
 // What the tests share. owl() is a real AnyOwl, in a folder of its own, with an AI that only pretends. ANYOWL is a clone of AnyOwl's repository.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 
 export const wait = ms => new Promise(r => setTimeout(r, ms))
@@ -19,7 +20,8 @@ export function owl() {
   const exe = join(root, 'anyowl.exe'), standin = join(root, 'standin.exe'), from = resolve(process.env.ANYOWL ?? '../AnyOwl')
   execFileSync('go', ['build', '-o', exe, '.'], { cwd: from, stdio: 'inherit' })
   execFileSync('go', ['build', '-o', standin, './test/standin'], { cwd: from, stdio: 'inherit' })
-  const env = { ...process.env, ANYOWL_HOME: home, ANYOWL_NO_BROWSER: '1', XDG_CONFIG_HOME: join(root, 'settings'), APPDATA: join(root, 'settings'), HOME: process.platform === 'darwin' ? root : process.env.HOME }
+  const programs = join(root, 'programs'), started = join(root, 'started.txt')
+  const env = { ...process.env, PATH: programs + (process.platform === 'win32' ? ';' : ':') + process.env.PATH, ANYOWL_HOME: home, ANYOWL_NO_BROWSER: '1', XDG_CONFIG_HOME: join(root, 'settings'), APPDATA: join(root, 'settings'), HOME: process.platform === 'darwin' ? root : process.env.HOME }
   let ai
   return {
     root, exe, env,
@@ -29,6 +31,17 @@ export function owl() {
       try { readFileSync(join(home, 'state.json')) } catch { writeFileSync(join(home, 'state.json'), JSON.stringify({ ais: { ollama: { address: `http://127.0.0.1:${port}/v1` } }, apps: [], paths: [] })) }
       execFileSync(exe, ['start'], { env, stdio: 'ignore' })
     },
+    // A program that plays Claude Code, from AnyOwl's own tests, for an AI that can search and has models. asked() is how it was started last.
+    claude() {
+      mkdirSync(programs, { recursive: true })
+      appendFileSync(started, '')
+      writeFileSync(join(programs, 'claude'), `#!/usr/bin/env node
+import { appendFileSync } from 'node:fs'
+if (process.argv.includes('--tools')) appendFileSync(${JSON.stringify(started)}, JSON.stringify(process.argv.slice(2)) + '\\n')
+await import(${JSON.stringify(pathToFileURL(join(from, 'test/pretend/claude')).href)})
+`, { mode: 0o755 })
+    },
+    asked: () => readFileSync(started, 'utf8').trim().split('\n').at(-1),
     stop() { execFileSync(exe, ['stop'], { env, stdio: 'ignore' }) },
     page: () => execFileSync(exe, ['page'], { env, encoding: 'utf8' }).split('\n')[0].trim(),
     // What the person does in AnyOwl, without its page.
@@ -41,7 +54,9 @@ export function owl() {
       }
       return {
         asked: () => until('a request to connect', async () => (await ask('GET', '/ui/state?rev=-1')).links[0]),
-        say: (id, yes) => ask('POST', '/ui/links/' + id, { yes, rights: { most: 100 } }),
+        say: (id, yes, more) => ask('POST', '/ui/links/' + id, { yes, rights: { most: 100, ...more } }),
+        look: () => ask('POST', '/ui/look'),
+        may: (id, rights) => ask('PATCH', '/ui/apps/' + id, { rights: { most: 100, ...rights } }),
         apps: async () => (await ask('GET', '/ui/state?rev=-1')).apps,
         wasAsked: async words => JSON.stringify(await ask('GET', '/ui/log')).includes(words),
         cut: id => ask('DELETE', '/ui/apps/' + id),
