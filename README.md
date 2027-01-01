@@ -11,7 +11,7 @@ You need [AnyOwl](https://github.com/limulidae/AnyOwl/blob/main/INSTALL.md) on y
 | | Windows | Mac | Linux |
 | --- | --- | --- | --- |
 | **Small talk**<br>A small chat in your browser. You choose the AI and its model, and it can search the web | [Download](https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Small-talk-Windows.exe) | [Download](https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Small-talk-Mac.zip) | [Run it](#linux) |
-| **Sum up**<br>Drop a text file on it and read the short version | [Download](https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Sum-up-Windows.exe) | [Download](https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Sum-up-Mac.zip) | [Run it](#linux) |
+| **Sum up**<br>Drop a text file on it and read the short version. You choose the AI and its model | [Download](https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Sum-up-Windows.exe) | [Download](https://github.com/limulidae/anyowl-sample-apps/releases/latest/download/Sum-up-Mac.zip) | [Run it](#linux) |
 
 There is nothing to install. Open the file, and the app shows its page in your browser. It stops when you close that page. To remove an app, delete its file.
 

@@ -34,6 +34,7 @@ type Owl struct {
 	App, About string // What the person reads when AnyOwl asks them.
 	File       string // Where the token is kept.
 	Web        bool   // It would like to search the web.
+	Choose     bool   // Its person chooses, for each question, which AI and model answer.
 
 	mu     sync.Mutex
 	proved string // The address and secret that have been checked.
@@ -42,8 +43,9 @@ type Owl struct {
 // Status is what AnyOwl says about this app and the AIs that may answer it.
 type Status struct {
 	Ready, Paused bool
-	Rights        struct{ Web bool } // What the person allowed.
-	AI            []AI               // The first one that is ready answers, if a question names none.
+	Rights        struct{ Web, Choose bool } // What the person allowed.
+	AI            []AI                       // The first one that is ready answers, if a question names none.
+	Default       struct{ AI, Model string } // What answers when a question names none.
 }
 
 // AI is one that may answer this app.
@@ -53,6 +55,8 @@ type AI struct {
 	Ready    bool
 	Can      struct{ Web bool } // It can search the web, and the person allows that.
 	Models   []Model
+	Choose   bool `json:"choose"`  // This app may choose it for a question.
+	Default  bool `json:"default"` // It answers when a question names none.
 }
 
 type Model struct {
@@ -125,7 +129,7 @@ func (o *Owl) token() string {
 // Connect asks the person. AnyOwl opens its page in the browser. Show Link.Check: the page shows the same characters. An app that is
 // connected already asks for more this way. What it has goes on meanwhile, and its token stays the same.
 func (o *Owl) Connect(ctx context.Context) (link Link, err error) {
-	return link, o.get(ctx, "POST", "/v1/connect", map[string]any{"app": o.App, "about": o.About, "needs": map[string]any{"web": o.Web}}, &link)
+	return link, o.get(ctx, "POST", "/v1/connect", map[string]any{"app": o.App, "about": o.About, "needs": map[string]any{"web": o.Web, "choose": o.Choose}}, &link)
 }
 
 // Wait returns when the person has decided, or after a few seconds. The token comes only once, so it is stored here.

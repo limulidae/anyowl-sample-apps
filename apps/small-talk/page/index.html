@@ -23,8 +23,9 @@
     <textarea id="text" rows="1" maxlength="20000" placeholder="Write a message" aria-label="Write a message"></textarea>
     <button class="main" id="send">Send</button>
     <div id="with">
-      <select id="which" aria-label="AI"></select>
-      <select id="model" aria-label="Model"></select>
+      <label>AI <select id="which" aria-label="AI"></select></label>
+      <label id="model-label">Model <select id="model" aria-label="Model"></select></label>
+      <button id="allow" class="plain" type="button" hidden>Allow choosing in AnyOwl</button>
       <label id="search"><input id="web" type="checkbox" role="switch"><i></i>Search the web</label>
       <span id="note" role="status"></span>
     </div>

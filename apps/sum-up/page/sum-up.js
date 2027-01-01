@@ -4,11 +4,13 @@
 const most = 1_000_000 // letters
 let going = null, shown = false
 
+const choices = picker({ busy: () => going })
 function draw() {
   const [title, why] = now?.ready ? ['Drop a text file here', 'You can also paste text.'] : now ? quiet() : ['', '']
   $('ready').textContent = title
   $('hint').textContent = why
   $('pick').hidden = !now?.ready
+  if (now) choices()
 }
 
 const no = why => { back(); $('bad').textContent = why; $('bad').hidden = false }

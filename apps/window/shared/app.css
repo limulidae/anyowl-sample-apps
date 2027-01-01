@@ -32,3 +32,11 @@ button { cursor: pointer }
 @keyframes blink { 50% { opacity: 0 } }
 footer { grid-row: 3; text-align: center; color: var(--soft); font-size: 13px; padding: 8px 20px calc(14px + env(safe-area-inset-bottom)) }
 @media (prefers-reduced-motion: reduce) { * , ::after { animation-duration: 0s !important } }
+
+/* Who answers: the AI and model choice, with their names on them. */
+#with { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 14px; color: var(--soft) }
+#with label { display: flex; align-items: center; gap: 7px }
+#with select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 5px 8px; max-width: 220px; text-overflow: ellipsis }
+#with :disabled { opacity: .55 }
+#with .plain { margin-left: 0 }
+#note { color: var(--ink) }

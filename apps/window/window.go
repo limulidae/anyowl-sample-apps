@@ -33,6 +33,7 @@ type App struct {
 	System      string // What the AI is told to do with each text.
 	Remember    bool   // A question can go on with the conversation before it.
 	Web         bool   // The AI may search the web for it.
+	Choose      bool   // Its person chooses the AI and model on the page, for each question.
 }
 
 //go:embed shared
@@ -53,9 +54,11 @@ type state struct {
 	Paused  bool   `json:"paused"`
 	AI      string `json:"ai"` // The one that answers.
 	AIs     []ai   `json:"ais"`
-	Web     bool   `json:"web"` // The person allows the app to search the web.
+	Web     bool   `json:"web"`    // The person allows the app to search the web.
+	Choose  bool   `json:"choose"` // The person allows the app to choose the AI and model.
 	Choice  choice `json:"choice"`
-	Get     string `json:"get"` // Where to get AnyOwl for this computer.
+	Default choice `json:"default"` // What answers when the person has chosen nothing here.
+	Get     string `json:"get"`     // Where to get AnyOwl for this computer.
 }
 
 // ai is one that the person may choose here.
@@ -65,6 +68,7 @@ type ai struct {
 	Models []owl.Model `json:"models"`
 	Web    bool        `json:"web"`   // It can search.
 	There  bool        `json:"there"` // It is chosen in AnyOwl only, because it costs money for each question.
+	Def    bool        `json:"default"`
 }
 
 // choice is what the person chose on the page. It is kept for the next time.
@@ -115,7 +119,7 @@ func Run(app App) {
 		log.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	s := &server{app: app, owl: &owl.Owl{App: app.Name, About: app.About, File: filepath.Join(folder, "anyowl.token"), Web: app.Web}, key: rand.Text(), kept: filepath.Join(folder, "choice.json"), stop: stop,
+	s := &server{app: app, owl: &owl.Owl{App: app.Name, About: app.About, File: filepath.Join(folder, "anyowl.token"), Web: app.Web, Choose: app.Choose}, key: rand.Text(), kept: filepath.Join(folder, "choice.json"), stop: stop,
 		changed: make(chan struct{}), tickets: map[string]bool{}, since: time.Now().Add(time.Minute)} // The browser may need a while to start.
 	if data, err := os.ReadFile(s.kept); err == nil {
 		_ = json.Unmarshal(data, &s.now.Choice)
@@ -307,10 +311,11 @@ func (s *server) look(ctx context.Context) {
 		case errors.Is(err, owl.ErrOff):
 			next.Running = false
 		}
-		next.Ready, next.Paused, next.Web = status.Ready, status.Paused, status.Rights.Web
+		next.Ready, next.Paused, next.Web, next.Choose = status.Ready, status.Paused, status.Rights.Web, status.Rights.Choose
+		next.Default = choice{AI: status.Default.AI, Model: status.Default.Model}
 		for _, a := range status.AI {
 			if a.Ready {
-				next.AIs = append(next.AIs, ai{a.ID, a.Name, a.Models, a.Can.Web, a.Way == "key" && len(next.AIs) > 0})
+				next.AIs = append(next.AIs, ai{a.ID, a.Name, a.Models, a.Can.Web, !a.Choose && !a.Default, a.Default})
 			}
 		}
 	}
@@ -327,7 +332,7 @@ func (s *server) look(ctx context.Context) {
 	})
 }
 
-// answers is the AI that a question goes to: the one that was chosen, or the first.
+// answers is the AI that a question goes to: the one that was chosen here, or the default, or the first.
 func (now state) answers() ai {
 	var first ai
 	for i, a := range now.AIs {
@@ -338,7 +343,23 @@ func (now state) answers() ai {
 			first = a
 		}
 	}
+	for _, a := range now.AIs {
+		if a.Def && !a.There {
+			return a
+		}
+	}
 	return first
+}
+
+// model is the model that a question goes to: the one chosen here, or the default one of the default AI.
+func (now state) model() string {
+	if now.Choice.Model != "" && now.answers().ID == now.Choice.AI {
+		return now.Choice.Model
+	}
+	if now.answers().Def {
+		return now.Default.Model
+	}
+	return ""
 }
 
 // choose keeps what the person chose on the page.
@@ -405,8 +426,8 @@ func (s *server) question(text, after string) owl.Question {
 	now, a := s.now, s.now.answers()
 	s.mu.Unlock()
 	q := owl.Question{Text: text, System: s.app.System, Remember: s.app.Remember, After: after, Web: s.app.Web && a.Web && !now.Choice.NoWeb}
-	if a.ID == now.Choice.AI {
-		q.AI, q.Model = a.ID, now.Choice.Model
+	if now.Choose && !a.There {
+		q.AI, q.Model = a.ID, now.model()
 	}
 	return q
 }

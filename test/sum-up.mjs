@@ -13,9 +13,11 @@ await meet(process.argv[2], o, async ({ page, title, shot, button, start }) => {
   await title('Press Allow in AnyOwl')
   const person = await o.person(), asked = await person.asked()
   assert.equal(await page.locator('#check').textContent(), asked.check)
-  await person.say(asked.id, true)
+  await person.say(asked.id, true, { choose: true })
   await title('Drop a text file here')
   await shot('sum-2-ready')
+  assert.ok(await page.locator('#which').isVisible() && await page.locator('#model').isVisible(), 'the AI and model choice stands on the page')
+  assert.match(await page.locator('#which option:checked').textContent(), /\(default\)/, 'the default AI stands chosen')
 
   const words = page.locator('#words'), done = () => until('the end of the answer', () => page.locator('#copy').isVisible())
   const drop = (name, bytes, type = 'drop') => page.evaluate(([name, bytes, type]) => {

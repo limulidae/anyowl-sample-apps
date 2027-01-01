@@ -19,41 +19,11 @@ function draw() {
   if (shown) choices()
 }
 
-// The AI, its model and the search are chosen below the text. The app keeps the choice for the next time.
-const choose = change => post('choose', Object.assign(now.choice, change)).catch(() => {})
-const answers = () => now.ais.find(a => a.id === now.choice.ai && !a.there) ?? now.ais[0]
-function list(el, rows, value) {
-  const says = JSON.stringify(rows)
-  if (el.dataset.says !== says) {
-    el.dataset.says = says
-    el.replaceChildren(...rows.map(([value, textContent, disabled]) => Object.assign(document.createElement('option'), { value, textContent, disabled: !!disabled })))
-  }
-  el.value = value
-  el.disabled = !!going
-}
-function choices() {
-  $('with').hidden = !now.ready || !now.ais?.length
-  if ($('with').hidden) return
-  const a = answers(), models = a.models ?? [], known = a.id === now.choice.ai && models.some(m => m.id === now.choice.model)
-  list($('which'), now.ais.map(x => [x.id, x.there ? x.name + ' (choose it in AnyOwl)' : x.name, x.there]), a.id)
-  list($('model'), [['', 'Usual model'], ...models.map(m => [m.id, m.name])], known ? now.choice.model : '')
-  $('model').hidden = !models.length
-  $('web').checked = now.web && a.web && !now.choice.noWeb
-  $('web').disabled = !!going || now.web && !a.web
-  $('note').textContent = !now.web && now.check ? `Press Allow in AnyOwl. Its code is ${now.check}.` : now.web && !a.web ? `${a.name} cannot search here.` : ''
-}
-$('which').onchange = e => {
-  choose({ ai: e.target.value, model: '' })
-  if (after) add('turn', `${answers().name} answers now. It does not know what was said before.`)
+// The AI, its model and the search are chosen below the text.
+const choices = picker({ busy: () => going, changed() {
+  if (after) add('turn', 'Another AI answers now. It does not know what was said before.')
   after = '' // A conversation stays with the AI that it began with.
-  draw()
-}
-$('model').onchange = e => { choose({ ai: answers().id, model: e.target.value }); draw() }
-$('web').onchange = e => {
-  choose({ noWeb: !e.target.checked })
-  if (!now.web && e.target.checked) post('connect').catch(() => {}) // The person has not allowed it yet: AnyOwl asks them.
-  draw()
-}
+} })
 
 function hello() {
   const [title, why] = now.ready ? ['Say something', `${now.ai} answers here.`] : quiet()

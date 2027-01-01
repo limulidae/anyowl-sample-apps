@@ -15,3 +15,4 @@ body.over #drop { background: var(--tint); border-color: var(--main) }
 #by { color: var(--soft); font-size: 13px }
 #next { display: flex; gap: 12px; align-items: center; margin-top: 26px }
 #next .plain { margin: 0; padding: 10px 18px; font-size: 16px; border-radius: 12px }
+#with { justify-content: center; padding: 10px 0 2px }

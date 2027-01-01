@@ -111,3 +111,46 @@ async function* ask(text, after, signal) {
 const by = done => [done.name, done.modelName || done.model].filter(Boolean).join(' · ')
 const wrong = last => last?.type === 'error' ? [last.message, last.fix].filter(Boolean).join(' ') : 'The answer was cut off. Try again.'
 const quiet = () => now.paused ? ['AnyOwl is paused', 'Go on there, and this page can ask again.'] : ['No AI is ready', 'The AnyOwl page says what is missing.']
+
+// picker draws the AI and model choice (#with, #which, #model, #note, and #web where the app searches). The choice is kept by the app
+// for the next time; nothing chosen means the default AI and model from AnyOwl, and they stand chosen.
+function picker({ busy, changed } = {}) {
+  const choose = change => post('choose', Object.assign(now.choice, change)).catch(() => {})
+  const answers = () => now.ais.find(a => a.id === now.choice.ai && !a.there) ?? now.ais.find(a => a.default && !a.there) ?? now.ais[0]
+  function list(el, rows, value) {
+    const says = JSON.stringify(rows)
+    if (el.dataset.says !== says) {
+      el.dataset.says = says
+      el.replaceChildren(...rows.map(([value, textContent, disabled]) => Object.assign(document.createElement('option'), { value, textContent, disabled: !!disabled })))
+    }
+    el.value = value
+    el.disabled = !!busy?.()
+  }
+  $('which').onchange = e => { choose({ ai: e.target.value, model: '' }); changed?.(); draw() }
+  $('model').onchange = e => { choose({ ai: answers().id, model: e.target.value }); draw() }
+  if ($('web')) $('web').onchange = e => {
+    choose({ noWeb: !e.target.checked })
+    if (!now.web && e.target.checked) post('connect').catch(() => {}) // The person has not allowed it yet: AnyOwl asks them.
+    draw()
+  }
+  if ($('allow')) $('allow').onclick = () => post('connect').catch(() => {})
+  return function draw() {
+    $('with').hidden = !now.ready || !now.ais?.length
+    if ($('with').hidden) return
+    const a = answers(), models = a.models ?? []
+    const picked = a.id === now.choice.ai && models.some(m => m.id === now.choice.model) ? now.choice.model
+      : a.default && models.some(m => m.id === now.default.model) ? now.default.model : ''
+    list($('which'), now.ais.map(x => [x.id, x.name + (x.default ? ' (default)' : '') + (x.there ? ' (choose it in AnyOwl)' : ''), x.there]), a.id)
+    list($('model'), [...(picked && picked === now.default.model && a.default ? [] : [['', 'Usual model']]),
+      ...models.map(m => [m.id, m.name + (a.default && m.id === now.default.model ? ' (default)' : '')])], picked)
+    $('model').hidden = $('model-label').hidden = !models.length
+    if ($('web')) {
+      $('web').checked = now.web && a.web && !now.choice.noWeb
+      $('web').disabled = !!busy?.() || now.web && !a.web
+    }
+    if ($('allow')) $('allow').hidden = now.choose
+    $('note').textContent = !now.choose ? 'Choosing is not allowed for this app yet.' :
+      !now.web && now.check ? `Press Allow in AnyOwl. Its code is ${now.check}.` :
+      $('web') && now.web && !a.web ? `${a.name} cannot search here.` : ''
+  }
+}

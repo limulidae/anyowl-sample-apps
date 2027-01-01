@@ -37,7 +37,7 @@ export function owl() {
       appendFileSync(started, '')
       writeFileSync(join(programs, 'claude'), `#!/usr/bin/env node
 import { appendFileSync } from 'node:fs'
-if (process.argv.includes('--tools')) appendFileSync(${JSON.stringify(started)}, JSON.stringify(process.argv.slice(2)) + '\\n')
+if (process.argv.includes('-p') && !process.argv.includes('/usage')) appendFileSync(${JSON.stringify(started)}, JSON.stringify(process.argv.slice(2)) + '\\n')
 await import(${JSON.stringify(pathToFileURL(join(from, 'test/pretend/claude')).href)})
 `, { mode: 0o755 })
     },
@@ -81,7 +81,7 @@ export async function meet(program, o, test) {
     return one
   }
   const deadline = setTimeout(() => { console.log('NOT  it takes too long'); process.exit(1) }, 150_000)
-  const browser = await chromium.launch({ channel: 'chrome' })
+  const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' })
   try {
     const context = await browser.newContext({ viewport: { width: 1000, height: 720 }, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] })
     context.setDefaultTimeout(15_000)
