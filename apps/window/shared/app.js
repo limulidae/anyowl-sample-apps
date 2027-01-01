@@ -71,17 +71,24 @@ function start({ title, why, again, change }) {
   }
 
   $('go').onclick = connect
-  const news = new EventSource('state')
-  let gone
-  news.onmessage = e => {
-    const was = now
-    now = JSON.parse(e.data)
-    over = false
-    if (now.linked && was && !was.linked && was.running) again?.() // A new connection knows nothing of what was said before.
-    draw()
+  let news, gone
+  function listen() {
+    news?.close()
+    news = new EventSource('state')
+    news.onmessage = e => {
+      const was = now
+      now = JSON.parse(e.data)
+      over = false
+      if (now.linked && was && !was.linked && was.running) again?.() // A new connection knows nothing of what was said before.
+      draw()
+    }
+    // The browser tries again by itself. If the app does not come back within a few seconds, it has ended.
+    const mine = news
+    news.onerror = () => { gone ??= setTimeout(() => { gone = null; if (mine.readyState !== EventSource.OPEN && news === mine) { over = true; draw() } }, 4000) }
   }
-  // The browser tries again by itself. If the app does not come back within a few seconds, it has ended.
-  news.onerror = () => { gone ??= setTimeout(() => { gone = null; if (news.readyState !== EventSource.OPEN) { over = true; draw() } }, 4000) }
+  listen()
+  // Ask again every few seconds, so a change made in AnyOwl (an AI allowed, a default changed) shows here without reopening the page.
+  setInterval(() => { if (!document.hidden) listen() }, 5000)
 }
 
 const post = (path, body, signal) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}), signal })
