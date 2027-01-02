@@ -43,7 +43,10 @@ type Owl struct {
 // Status is what AnyOwl says about this app and the AIs that may answer it.
 type Status struct {
 	Ready, Paused bool
-	Rights        struct{ Web, Choose bool } // What the person allowed.
+	Rights        struct {
+		Web, Choose bool     // What the person allowed.
+		AIs         []string `json:"ais"` // The AIs this app may choose from, when the person named them.
+	}
 	AI            []AI                       // The first one that is ready answers, if a question names none.
 	Default       struct{ AI, Model string } // What answers when a question names none.
 }

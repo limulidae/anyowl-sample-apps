@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -282,7 +283,7 @@ func (s *server) change(f func(*state)) {
 	}
 }
 
-// watch looks once a second at how AnyOwl is, and ends the app when no page has been open for a while.
+// watch looks every five seconds at how AnyOwl is, and ends the app when no page has been open for a while.
 func (s *server) watch(ctx context.Context) {
 	for ctx.Err() == nil {
 		s.mu.Lock()
@@ -293,7 +294,7 @@ func (s *server) watch(ctx context.Context) {
 			return
 		}
 		s.look(ctx)
-		time.Sleep(time.Second)
+		time.Sleep(5 * time.Second)
 	}
 }
 
@@ -315,7 +316,9 @@ func (s *server) look(ctx context.Context) {
 		next.Default = choice{AI: status.Default.AI, Model: status.Default.Model}
 		for _, a := range status.AI {
 			if a.Ready {
-				next.AIs = append(next.AIs, ai{a.ID, a.Name, a.Models, a.Can.Web, !a.Choose && !a.Default, a.Default})
+				// Choosable here when AnyOwl says so for this AI, or names it among the AIs this app may choose from.
+				there := !a.Choose && !slices.Contains(status.Rights.AIs, a.ID) && !a.Default
+				next.AIs = append(next.AIs, ai{a.ID, product(a), a.Models, a.Can.Web, there, a.Default})
 			}
 		}
 	}
@@ -330,6 +333,23 @@ func (s *server) look(ctx context.Context) {
 		next.AI = next.answers().Name
 		*now = next
 	})
+}
+
+// product is the name shown for an AI: the product, not the plan it is paid through.
+func product(a owl.AI) string {
+	switch a.ID {
+	case "grok-build":
+		return "Grok Build"
+	case "claude", "claude-code":
+		return "Claude Code"
+	}
+	switch a.Name {
+	case "Grok":
+		return "Grok Build"
+	case "Claude":
+		return "Claude Code"
+	}
+	return a.Name
 }
 
 // answers is the AI that a question goes to: the one that was chosen here, or the default, or the first.
