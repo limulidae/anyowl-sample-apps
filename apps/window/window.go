@@ -19,7 +19,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -316,9 +315,9 @@ func (s *server) look(ctx context.Context) {
 		next.Default = choice{AI: status.Default.AI, Model: status.Default.Model}
 		for _, a := range status.AI {
 			if a.Ready {
-				// Choosable here when AnyOwl says so for this AI, or names it among the AIs this app may choose from.
-				there := !a.Choose && !slices.Contains(status.Rights.AIs, a.ID) && !a.Default
-				next.AIs = append(next.AIs, ai{a.ID, product(a), a.Models, a.Can.Web, there, a.Default})
+				// Choosable here exactly when AnyOwl's status says so for this AI. Nothing about which AI it is matters.
+				there := !a.Choose
+				next.AIs = append(next.AIs, ai{a.ID, a.Name, a.Models, a.Can.Web, there, a.Default})
 			}
 		}
 	}
@@ -333,23 +332,6 @@ func (s *server) look(ctx context.Context) {
 		next.AI = next.answers().Name
 		*now = next
 	})
-}
-
-// product is the name shown for an AI: the product, not the plan it is paid through.
-func product(a owl.AI) string {
-	switch a.ID {
-	case "grok-build":
-		return "Grok Build"
-	case "claude", "claude-code":
-		return "Claude Code"
-	}
-	switch a.Name {
-	case "Grok":
-		return "Grok Build"
-	case "Claude":
-		return "Claude Code"
-	}
-	return a.Name
 }
 
 // answers is the AI that a question goes to: the one that was chosen here, or the default, or the first.
